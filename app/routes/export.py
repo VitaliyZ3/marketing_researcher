@@ -176,7 +176,7 @@ def export_markdown(project_id: int, name: str | None = None, session: Session =
     project = get_project_or_404(session, project_id)
     content = build_markdown(session, project)
     # Користувач може задати власну назву файлу експорту.
-    filename = name or f"{project.id}-{_slug(project.name)}.md"
+    filename = f"{_slug(Path(name).stem)}.md" if name else f"{project.id}-{_slug(project.name)}.md"
     exports = get_settings().exports_dir
     exports.mkdir(parents=True, exist_ok=True)
     (exports / filename).write_text(content, encoding="utf-8")

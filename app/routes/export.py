@@ -138,7 +138,7 @@ def build_markdown(session: Session, project: Project) -> str:
             "| День | Дата | Канал | Рубрика | Формат | Персона | Тема | Гачок | Текст / тези | CTA | Креатив |",
             "|---|---|---|---|---|---|---|---|---|---|---|",
         ]
-        for i in sorted(plan["items"], key=lambda x: (x["day"], x["ref"])):
+        for i in sorted(plan["items"], key=lambda x: x["ref"]):
             md.append(
                 f"| {i['day']} | {_cell(i.get('date'))} | {_cell(i['channel'])} | {_cell(i['rubric'])} | {_cell(i['format'])} | "
                 f"{_cell(i['persona'])} | {_cell(i['topic'])} | {_cell(i['hook'])} | {_cell(i['text'])} | {_cell(i['cta'])} | "
@@ -172,10 +172,11 @@ def _slug(name: str) -> str:
 
 
 @router.get("/projects/{project_id}/export.md")
-def export_markdown(project_id: int, session: Session = Depends(get_session)):
+def export_markdown(project_id: int, name: str | None = None, session: Session = Depends(get_session)):
     project = get_project_or_404(session, project_id)
     content = build_markdown(session, project)
-    filename = f"{project.id}-{_slug(project.name)}.md"
+    # Користувач може задати власну назву файлу експорту.
+    filename = name or f"{project.id}-{_slug(project.name)}.md"
     exports = get_settings().exports_dir
     exports.mkdir(parents=True, exist_ok=True)
     (exports / filename).write_text(content, encoding="utf-8")

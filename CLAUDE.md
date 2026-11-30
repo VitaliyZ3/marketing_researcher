@@ -23,6 +23,15 @@ git config core.hooksPath .githooks   # одноразово: вмикає pre-c
 SKIP_DOCS_UPDATE=1 git commit ...     # коміт без оновлення документації
 ```
 
+## CI
+
+`.github/workflows/pr-review.yml` запускається на PR у `main`:
+- **`tests`** запускає `pytest` на кожен push. Якщо тести впали, вивід (`pytest.log`, `junit.xml`, `install.log`) іде в артефакт `test-results`.
+- **`code-health`** запускається, якщо тести пройшли, лише при відкритті PR або за лейблом `claude-review` (лейбл знімається автоматично). Claude (Sonnet) запускає скіл `code-health-brief ci origin/<base>` і ставить inline-коментарі до рядків diff.
+- **`test-failure-analysis`** запускається, якщо тести впали. Claude (Opus) читає артефакт і коментує причини падіння.
+
+Claude-jobs автентифікуються лише секретом `CLAUDE_CODE_OAUTH_TOKEN`, працюють read-only, без вебдоступу, і пропускають PR із форків. `claude-code-action` бере `.claude/` і `CLAUDE.md` з base-гілки, тому зміни скіла діють у CI лише після merge в `main`.
+
 ## Документація директорій
 
 Детальний опис кожної директорії: файли, бізнес-логіка, залежності, контракти написання коду.

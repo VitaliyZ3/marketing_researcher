@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Бриф · {{ project.name }}{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb">
+  <ul><li><a href="/">Проєкти</a></li><li>{{ project.name }}</li><li>Бриф</li></ul>
+</nav>
+<h1>Бриф: {{ project.name }}</h1>
+{% include "partials/brief_panel.html" %}
+{% endblock %}

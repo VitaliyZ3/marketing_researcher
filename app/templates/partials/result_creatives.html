@@ -1,0 +1,8 @@
+<p>Промптів: <strong>{{ output.creatives|length }}</strong>. Редагування й копіювання — на сторінці
+  <a href="/projects/{{ project.id }}/creatives">Креативи</a>.</p>
+<ul>
+{% for c in output.creatives[:5] %}
+  <li><strong>{{ c.plan_item_ref }}</strong> · {{ c.format }} — <small>{{ c.prompt|truncate(160, true, '…') }}</small></li>
+{% endfor %}
+{% if output.creatives|length > 5 %}<li class="muted">…ще {{ output.creatives|length - 5 }}</li>{% endif %}
+</ul>

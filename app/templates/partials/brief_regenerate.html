@@ -1,0 +1,7 @@
+<details>
+  <summary>Змінити опис бізнесу й проаналізувати бриф заново</summary>
+  <form method="post" action="/projects/{{ project.id }}/brief/regenerate">
+    <textarea name="raw_input" rows="8" required>{{ project.raw_input }}</textarea>
+    <button type="submit" class="secondary">Проаналізувати заново</button>
+  </form>
+</details>

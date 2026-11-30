@@ -1,0 +1,5 @@
+{"creatives": [
+ {"plan_item_ref": "D1-1", "prompt": "Warm minimalist film photo of a small coffee roaster in a cozy cafe, palette #3B2F2F and #F5E6CC, no text, no letters", "format": "1:1", "on_image_text": "", "rationale": "Показує УТП — власне обсмаження."},
+ {"plan_item_ref": "D3-1", "prompt": "Vertical film photo of espresso and pour-over side by side, render the text \"Еспресо чи фільтр?\" exactly", "format": "9:16", "on_image_text": "Еспресо чи фільтр?", "rationale": "Інтерактивна сторіс."},
+ {"plan_item_ref": "D2-1", "prompt": "Should be filtered out: plan item without creative", "format": "9:16", "on_image_text": "", "rationale": ""}
+]}

@@ -1,0 +1,64 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Overview
+
+MarketingResearcher is a local, single-user FastAPI + Jinja2/HTMX webapp for marketers. It runs one chain of steps: **brief → trends → audience → strategy → content_plan (14 days) → creatives (text prompts only)**. Claude does each step through `claude-agent-sdk`. `SPEC.md` is the full requirements document. It is written as a prompt-spec, so check it before changing behaviour.
+
+The UI, prompts, user-facing error messages, code comments and docs are all in **Ukrainian**. Keep that when you add new text.
+
+## Commands
+
+```bash
+source .venv/bin/activate            # Python 3.13, existing venv
+pip install -r requirements.txt
+uvicorn app.main:app --reload        # http://127.0.0.1:8000
+python -m app.services.claude_agent "ping"   # real Claude call: checks the token and that only WebSearch/WebFetch are exposed
+
+pytest                                # asyncio_mode=auto (pytest.ini)
+pytest tests/test_runner.py::test_name -v
+
+git config core.hooksPath .githooks   # одноразово: вмикає pre-commit, що оновлює CLAUDE.md за staged diff
+SKIP_DOCS_UPDATE=1 git commit ...     # коміт без оновлення документації
+```
+
+## Документація директорій
+
+Детальний опис кожної директорії: файли, бізнес-логіка, залежності, контракти написання коду.
+
+- @app/CLAUDE.md — застосунок: config, db, models, schemas, routes, services, prompts, templates
+- @app/pipeline/CLAUDE.md — кроки ланцюга, DAG залежностей, «застарілість»
+- @tests/CLAUDE.md — фікстури, точки підміни, правила написання тестів
+
+Хук `.githooks/pre-commit` зіставляє кожен staged-файл з найглибшим `CLAUDE.md` його директорії. `app/schemas.py` і `app/prompts/` додатково зіставляються з `app/pipeline/CLAUDE.md`. Для кожного зачепленого документа хук запускає `claude -p` без інструментів і додає оновлений документ у коміт. Документи з нестейдженими правками він пропускає. Коміт хук не блокує ніколи. Якщо додаєш новий `CLAUDE.md` у піддиректорію, хук підхопить його автоматично, щойно файл стане tracked.
+
+## Hard constraints (from SPEC)
+
+- Authentication uses **only `CLAUDE_CODE_OAUTH_TOKEN`**. Never use `ANTHROPIC_API_KEY`. `scrub_conflicting_env()` removes `ANTHROPIC_API_KEY`/`ANTHROPIC_AUTH_TOKEN`/`ANTHROPIC_BASE_URL` from the process env at startup and before every call.
+- The agent may use **only `WebSearch` and `WebFetch`**. It runs in an empty temp `cwd` with `setting_sources=[]`, no MCP servers, and `permission_mode="dontAsk"` (see `_build_options` in `app/services/claude_agent.py`). Do not loosen any of this.
+- Trend sources come only from Claude's web search. Don't add third-party APIs.
+- Image generation (OpenAI), the 9:16 crop and the logo overlay are **⏸️ deferred**. Don't add `openai` or `Pillow` until asked.
+- There are no DB migrations. The schema comes from `SQLModel.metadata.create_all()`, so model changes need `data/app.db` deleted locally.
+
+## Architecture
+
+**Pipeline (`app/pipeline/`)**: each step is a `Step` subclass with `name`, `title`, `output_schema` (a Pydantic model from `app/schemas.py`), `research` (which picks the research or simple `max_turns` setting), and `task`. The step's system prompt is loaded from `app/prompts/<name>.md`. Steps are registered in `STEPS` in `app/pipeline/__init__.py`. Shared logic lives in `app/pipeline/base.py`:
+- `DEPENDENCIES` is the step DAG. `build_input()` collects the confirmed brief plus the latest *usable* (`done` or `stale`) output of each dependency, and raises `StepInputError` if one is missing.
+- `mark_downstream_stale()` sets transitive dependents from `done` to `stale` after a step reruns or the brief is edited. Stale steps are never rerun automatically.
+- `PIPELINE_ORDER` is what "Run all" executes. `brief` isn't in it.
+- Adding a step means a schema, a `Step` subclass, a prompt file, entries in `DEPENDENCIES`, `PIPELINE_ORDER` and `STEP_TITLES`, a `partials/result_<step>.html` template, export handling (`app/routes/export.py`), and a test fixture in `tests/fixtures/<step>.json`.
+
+**Brief is special** (`app/pipeline/brief.py`, `app/routes/projects.py`): its input is `raw_input` (plus optional `answers`), not the DAG. The flow is extract → up to 5 clarifying questions (one round only) → user answers or skips → user confirms or edits the form → only then is it written to `Project.brief_json`. A brief run does *not* mark anything stale. Confirming or editing the brief does.
+
+**Claude integration (`app/services/claude_agent.py`)**: `run_structured()` passes the Pydantic JSON Schema both as `output_format` and inline in the prompt. It falls back to `extract_json()` on the result text. On a validation failure it retries **once**, with the error text added to the prompt. Every failure becomes a `ClaudeAgentError` with a Ukrainian `user_message` (rate limit, auth, overload, `error_max_turns`, timeout, CLI not found). The error carries the `usages` collected so far, so cost is still logged.
+
+**Background execution and SSE (`app/services/runner.py`)**: runs are `StepRun` rows that move through `pending → running → done|failed`, with `stale` set later. `start_step`/`start_all` start `asyncio.create_task`s, and the task set holds strong references to them. `execute_run` never raises. In a "Run all" chain, the first failure marks the rest failed. Progress events go to an in-memory `RunBus` per run, as pre-rendered `<li>` HTML. `/runs/{id}/events` streams them over SSE, replaying history to late subscribers. A bus is dropped 10 minutes after `done`. Because state lives in memory, `init_db()` marks any `pending`/`running` runs left from a previous process as failed.
+
+**Persistence (`app/models.py`)**: SQLite at `DATA_DIR/app.db`. The tables are `Project` (with `raw_input` and the confirmed `brief_json`), `StepRun` (full history with input/output JSON; the UI can switch between past runs), `Creative` (prompts copied out of a creatives run so they can be edited), and `UsageLog` (tokens and `total_cost_usd` per call). Markdown exports are written to `DATA_DIR/exports/`.
+
+**Settings**: `app/config.py`, a `pydantic-settings` class read from `.env` and cached with `lru_cache`. Modules import `get_settings` directly, which is why the test `settings` fixture monkeypatches it in each module.
+
+## Tests
+
+`tests/conftest.py` provides isolated settings (tmp `DATA_DIR`, fake token, no `.env`), an in-memory SQLite engine set with `db.set_engine`, and an autouse `no_network` fixture that makes `_query_once` raise. Use `mock_step_run` to make `Step.run` return `tests/fixtures/<step>.json`. Its `failures` dict injects errors per step. `add_run()` seeds `StepRun` rows. If you add a module that imports `get_settings`, add it to the patch list in the `settings` fixture.

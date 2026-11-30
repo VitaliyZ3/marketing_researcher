@@ -1,0 +1,4 @@
+{"summary": "Спешелті-кава зростає у великих містах; аудиторія шукає досвід і третє місце для роботи.", "trends": [
+ {"name": "Кав'ярні як коворкінг", "description": "Відвідувачі працюють у кав'ярнях по кілька годин.", "evidence": "40% респондентів працюють у кафе щотижня", "source_url": "https://example.com/coworking-cafe", "source_date": "2026-05", "relevance": "high", "status": "confirmed"},
+ {"name": "Альтернативне молоко", "description": "Попит на вівсяне молоко зростає.", "evidence": "Продажі вівсяного молока +25% р/р", "source_url": "https://example.com/oat-milk", "source_date": "2026-03-10", "relevance": "med", "status": "hypothesis"}
+]}

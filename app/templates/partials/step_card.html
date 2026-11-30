@@ -1,0 +1,45 @@
+{% set status = run.status if run else None %}
+<article id="card-{{ step }}" class="step-card status-{{ status or 'none' }}">
+  <header class="card-head">
+    <div>
+      <strong>{{ title }}</strong>
+      <span class="badge badge-{{ status or 'none' }}">{{ STATUS_LABELS[status] }}</span>
+      {% if deps %}<small class="muted">← {{ deps|join(', ') }}</small>{% endif %}
+    </div>
+    <div class="actions">
+      {% if history|length > 1 %}
+      <select hx-get="/projects/{{ project.id }}/steps/{{ step }}/card" name="run_id" hx-target="#card-{{ step }}" hx-swap="outerHTML" aria-label="Історія запусків">
+        {% for r in history %}
+        <option value="{{ r.id }}" {% if run and r.id == run.id %}selected{% endif %}>#{{ r.id }} · {{ (r.finished_at or r.started_at)|dt }} · {{ STATUS_LABELS[r.status] }}</option>
+        {% endfor %}
+      </select>
+      {% endif %}
+      <button class="{{ 'secondary' if latest else '' }}" hx-post="/projects/{{ project.id }}/steps/{{ step }}/run"
+              hx-target="#card-{{ step }}" hx-swap="outerHTML" {% if busy %}disabled{% endif %}>
+        {{ "Перезапустити" if latest else "Запустити" }}
+      </button>
+    </div>
+  </header>
+
+  {% if not is_latest %}
+  <p class="muted"><small>Переглядаєте попередній запуск #{{ run.id }}.</small></p>
+  {% endif %}
+
+  {% if run and status in ("pending", "running") %}
+  <div hx-ext="sse" sse-connect="/runs/{{ run.id }}/events" sse-close="done">
+    <p aria-busy="true">{{ "Очікує завершення попередніх кроків…" if status == "pending" else "Агент працює…" }}</p>
+    <ul class="log" sse-swap="log" hx-swap="beforeend"></ul>
+    <div hx-get="/projects/{{ project.id }}/steps/{{ step }}/card" hx-trigger="sse:done" hx-target="#card-{{ step }}" hx-swap="outerHTML"></div>
+  </div>
+  {% elif status == "failed" %}
+  <p class="notice-error">❌ {{ run.error }}</p>
+  {% elif output %}
+    {% if status == "stale" %}<p class="notice-stale">⚠️ Результат застарів: попередні кроки змінено. Перезапустіть крок, щоб оновити.</p>{% endif %}
+    <details {% if status == "done" and is_latest %}open{% endif %}>
+      <summary>Результат</summary>
+      {% include "partials/result_" ~ step ~ ".html" %}
+    </details>
+  {% elif not run %}
+  <p class="muted">Крок ще не запускався.</p>
+  {% endif %}
+</article>

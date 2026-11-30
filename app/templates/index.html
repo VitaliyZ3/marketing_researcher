@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block content %}
+<hgroup>
+  <h1>Проєкти</h1>
+  <p>Бриф → тренди → ЦА → стратегія → контент-план → промпти креативів</p>
+</hgroup>
+{% if projects %}
+<table>
+  <thead><tr><th>Назва</th><th>Бриф</th><th>Оновлено</th></tr></thead>
+  <tbody>
+  {% for p in projects %}
+    <tr>
+      <td><a href="/projects/{{ p.id }}">{{ p.name }}</a></td>
+      <td>{% if p.brief_json %}✅ підтверджено{% else %}<a href="/projects/{{ p.id }}/brief">⏳ не підтверджено</a>{% endif %}</td>
+      <td>{{ p.updated_at|dt }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<article>
+  <p>Ще немає жодного проєкту.</p>
+  <a href="/projects/new" role="button">Створити перший проєкт</a>
+</article>
+{% endif %}
+{% endblock %}

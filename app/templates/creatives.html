@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Креативи · {{ project.name }}{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb">
+  <ul><li><a href="/">Проєкти</a></li><li><a href="/projects/{{ project.id }}">{{ project.name }}</a></li><li>Креативи</li></ul>
+</nav>
+<hgroup>
+  <h1>Промпти креативів</h1>
+  <p>Промпти англійською для генерації зображень. Їх можна відредагувати й скопіювати.
+    <small class="muted">Генерацію зображень (OpenAI) буде додано на наступному етапі.</small></p>
+</hgroup>
+{% if run and run.status == "stale" %}
+<p class="notice-stale">⚠️ Промпти застаріли: контент-план або стратегію змінено. Перезапустіть крок «Промпти креативів» на сторінці проєкту.</p>
+{% endif %}
+{% if not items %}
+<article>
+  <p>Промптів ще немає. Запустіть крок «Промпти креативів» на <a href="/projects/{{ project.id }}">сторінці проєкту</a>.</p>
+</article>
+{% endif %}
+{% for it in items %}
+  {% set c = it.creative %}{% set p = it.plan_item %}
+  <article class="creative">
+    <header class="card-head">
+      <div>
+        <strong>{{ c.plan_item_ref }}</strong>
+        <span class="badge badge-done">{{ c.format }}</span>
+        {% if c.status == "edited" %}<span class="badge badge-stale">відредаговано</span>{% endif %}
+      </div>
+      {% if p %}<small class="muted">День {{ p.day }}{% if p.date %} ({{ p.date }}){% endif %} · {{ p.channel }} · {{ p.format }} · {{ p.persona }}</small>{% endif %}
+    </header>
+    {% if p %}<p><strong>{{ p.topic }}</strong> — <small>{{ p.hook }}</small></p>{% endif %}
+    {% if it.meta.on_image_text %}<p><small>Текст на зображенні: «{{ it.meta.on_image_text }}»</small></p>{% endif %}
+    {% if it.meta.rationale %}<p><small class="muted">{{ it.meta.rationale }}</small></p>{% endif %}
+    <form hx-post="/creatives/{{ c.id }}" hx-target="#saved-{{ c.id }}" hx-swap="innerHTML">
+      <textarea name="prompt" rows="6" id="prompt-{{ c.id }}">{{ c.prompt }}</textarea>
+      <div class="creative-actions">
+        <select name="format" aria-label="Рекомендований формат">
+          <option value="1:1" {% if c.format == "1:1" %}selected{% endif %}>1:1 — пост</option>
+          <option value="9:16" {% if c.format == "9:16" %}selected{% endif %}>9:16 — сторіс</option>
+        </select>
+        <button type="submit" class="secondary">Зберегти</button>
+        <button type="button" class="outline" data-copy="#prompt-{{ c.id }}">Копіювати</button>
+        <span id="saved-{{ c.id }}"></span>
+      </div>
+    </form>
+  </article>
+{% endfor %}
+{% endblock %}

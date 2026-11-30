@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}{{ project.name }} · MarketingResearcher{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb">
+  <ul><li><a href="/">Проєкти</a></li><li>{{ project.name }}</li></ul>
+</nav>
+<div class="page-head">
+  <h1>{{ project.name }}</h1>
+  <div class="actions">
+    <a href="/projects/{{ project.id }}/creatives" role="button" class="outline">Креативи</a>
+    <a href="/projects/{{ project.id }}/export.md" role="button" class="outline">Експорт MD</a>
+  </div>
+</div>
+
+<article>
+  <header class="card-head">
+    <strong>Бриф</strong>
+    <a href="/projects/{{ project.id }}/brief">Редагувати</a>
+  </header>
+  <div class="brief-summary">
+    <p><strong>{{ brief.product }}</strong> · {{ brief.niche }} · {{ brief.geo }} · мова: {{ brief.content_language }}</p>
+    {% if brief.usp %}<p><small>УТП: {{ brief.usp }}</small></p>{% endif %}
+    {% if brief.goals %}<p><small>Цілі: {{ brief.goals|join('; ') }}</small></p>{% endif %}
+    {% if brief.brand_colors %}<p><small>Кольори:
+      {% for c in brief.brand_colors %}<span class="swatch" style="--c: {{ c }}"></span>{{ c }}{% if not loop.last %}, {% endif %}{% endfor %}
+    </small></p>{% endif %}
+  </div>
+</article>
+
+{% include "partials/usage.html" %}
+
+{% include "partials/steps.html" %}
+{% endblock %}

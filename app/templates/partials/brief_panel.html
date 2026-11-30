@@ -1,0 +1,67 @@
+<section id="brief-panel">
+{% if state == "running" %}
+  <article hx-ext="sse" sse-connect="/runs/{{ run.id }}/events" sse-close="done">
+    <header><span aria-busy="true">Claude аналізує опис бізнесу…</span></header>
+    <ul class="log" sse-swap="log" hx-swap="beforeend"></ul>
+    <div hx-get="/projects/{{ project.id }}/brief/panel" hx-trigger="sse:done" hx-target="#brief-panel" hx-swap="outerHTML"></div>
+  </article>
+
+{% elif state == "failed" %}
+  <article class="notice-error">
+    <p><strong>Не вдалося проаналізувати бриф.</strong></p>
+    <p>{{ run.error if run else "Аналіз брифу ще не запускався." }}</p>
+  </article>
+  {% include "partials/brief_regenerate.html" %}
+
+{% elif state == "questions" %}
+  <article>
+    <header><strong>Уточнювальні питання</strong> <small>(один раунд; можна пропустити)</small></header>
+    <form method="post" action="/projects/{{ project.id }}/brief/answers">
+      {% for q in questions %}
+      <label>{{ q }}
+        <input type="hidden" name="question" value="{{ q }}">
+        <textarea name="answer" rows="2"></textarea>
+      </label>
+      {% endfor %}
+      <div class="grid">
+        <button type="submit">Відповісти й уточнити бриф</button>
+        <a href="/projects/{{ project.id }}/brief?skip=true" role="button" class="secondary outline">Пропустити</a>
+      </div>
+    </form>
+  </article>
+
+{% else %}
+  {% if state == "confirm" %}
+  <p>Перевірте бриф, за потреби відредагуйте поля й підтвердьте.</p>
+  {% else %}
+  <p>Бриф підтверджено. Зміни в брифі позначать результати кроків як застарілі.</p>
+  {% endif %}
+  {% if error %}<article class="notice-error"><pre>{{ error }}</pre></article>{% endif %}
+  <form method="post" action="/projects/{{ project.id }}/brief">
+    <div class="grid">
+      <label>Продукт / послуга <input name="product" value="{{ brief.product }}" required></label>
+      <label>Ніша <input name="niche" value="{{ brief.niche }}" required></label>
+    </div>
+    <div class="grid">
+      <label>Гео <input name="geo" value="{{ brief.geo }}"></label>
+      <label>Мова контенту <input name="content_language" value="{{ brief.content_language }}"></label>
+      <label>Бюджет <input name="budget" value="{{ brief.budget or '' }}"></label>
+    </div>
+    <label>УТП <textarea name="usp" rows="2">{{ brief.usp }}</textarea></label>
+    <div class="grid">
+      <label>Конкуренти <small>(по одному в рядку)</small><textarea name="competitors" rows="4">{{ brief.competitors|join('\n') }}</textarea></label>
+      <label>Канали <small>(по одному в рядку)</small><textarea name="channels" rows="4">{{ brief.channels|join('\n') }}</textarea></label>
+    </div>
+    <div class="grid">
+      <label>Гіпотези про ЦА <small>(по одній в рядку)</small><textarea name="audience_hypotheses" rows="4">{{ brief.audience_hypotheses|join('\n') }}</textarea></label>
+      <label>Цілі <small>(по одній в рядку)</small><textarea name="goals" rows="4">{{ brief.goals|join('\n') }}</textarea></label>
+    </div>
+    <div class="grid">
+      <label>Кольори бренду <small>(HEX або назви, по одному в рядку)</small><textarea name="brand_colors" rows="3">{{ brief.brand_colors|join('\n') }}</textarea></label>
+      <label>Візуальний стиль <textarea name="visual_style" rows="3">{{ brief.visual_style }}</textarea></label>
+    </div>
+    <button type="submit">{{ "Підтвердити бриф" if state == "confirm" else "Зберегти зміни" }}</button>
+  </form>
+  {% include "partials/brief_regenerate.html" %}
+{% endif %}
+</section>

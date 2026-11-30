@@ -1,0 +1,5 @@
+{"items": [
+ {"ref": "D1-1", "day": 1, "date": "2026-12-01", "channel": "Instagram", "rubric": "За баром", "format": "пост", "persona": "Андрій-ремоутер", "topic": "Як ми обсмажуємо зерно", "hook": "Цю каву обсмажили вчора", "text": "Показуємо процес обсмаження.", "cta": "Приходь на дегустацію", "needs_creative": true},
+ {"ref": "D2-1", "day": 2, "date": "2026-12-02", "channel": "Instagram", "rubric": "Робоче місце", "format": "рілс", "persona": "Андрій-ремоутер", "topic": "Ранок у кав'ярні", "hook": "Твій новий офіс | з кавою", "text": "Тиша, розетки, Wi-Fi.", "cta": "Бронюй стіл", "needs_creative": false},
+ {"ref": "D3-1", "day": 3, "date": "2026-12-03", "channel": "Instagram", "rubric": "Кава-освіта", "format": "сторіс", "persona": "Андрій-ремоутер", "topic": "Опитування: еспресо чи фільтр", "hook": "А ти що обираєш?", "text": "Інтерактив.", "cta": "Голосуй", "needs_creative": true}
+]}

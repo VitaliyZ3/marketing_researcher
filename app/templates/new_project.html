@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Новий проєкт · MarketingResearcher{% endblock %}
+{% block content %}
+<hgroup>
+  <h1>Новий проєкт</h1>
+  <p>Опишіть бізнес своїми словами. Claude витягне структурований бриф і, якщо чогось бракує, поставить до 5 уточнювальних питань.</p>
+</hgroup>
+<form method="post" action="/projects">
+  <label>Назва проєкту
+    <input name="name" required placeholder="Напр., Кав'ярня «Зерно»">
+  </label>
+  <label>Опис бізнесу
+    <textarea name="raw_input" rows="12" required placeholder="Що продаєте, кому, де, чим відрізняєтесь від конкурентів, які цілі, які канали вже використовуєте, бюджет, кольори та стиль бренду…"></textarea>
+  </label>
+  <button type="submit">Створити й проаналізувати бриф</button>
+</form>
+{% endblock %}

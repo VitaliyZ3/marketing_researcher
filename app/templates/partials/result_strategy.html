@@ -1,0 +1,20 @@
+<p><strong>Позиціонування:</strong> {{ output.positioning }}</p>
+<h4>Ключові меседжі</h4>
+<ul>{% for km in output.key_messages %}<li><strong>{{ km.persona }}:</strong> {{ km.messages|join('; ') }}</li>{% endfor %}</ul>
+<div class="grid">
+  <div>
+    <h4>Канали</h4>
+    <ul>{% for c in output.channels %}<li><strong>{{ c.name }}</strong> — {{ c.rationale }}</li>{% endfor %}</ul>
+  </div>
+  <div>
+    <h4>Контент-рубрики</h4>
+    <ul>{% for r in output.rubrics %}<li><strong>{{ r.name }}</strong> — {{ r.description }}</li>{% endfor %}</ul>
+  </div>
+</div>
+<h4>Тон голосу</h4>
+<p class="prewrap">{{ output.tone_of_voice }}</p>
+<h4>KPI</h4>
+<table>
+  <thead><tr><th>Метрика</th><th>Ціль</th></tr></thead>
+  <tbody>{% for k in output.kpis %}<tr><td>{{ k.metric }}</td><td>{{ k.target }}</td></tr>{% endfor %}</tbody>
+</table>

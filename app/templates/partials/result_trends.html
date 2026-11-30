@@ -1,0 +1,17 @@
+{% if output.summary %}<p>{{ output.summary }}</p>{% endif %}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Тренд</th><th>Опис і доказ</th><th>Джерело</th><th>Релевантність</th><th>Статус</th></tr></thead>
+  <tbody>
+  {% for t in output.trends %}
+    <tr>
+      <td><strong>{{ t.name }}</strong></td>
+      <td>{{ t.description }}<br><small class="muted">📌 {{ t.evidence }}</small></td>
+      <td><a href="{{ t.source_url }}" target="_blank" rel="noopener">{{ t.source_url|truncate(40, true, '…') }}</a><br><small>{{ t.source_date }}</small></td>
+      <td><span class="rel rel-{{ t.relevance }}">{{ {"high": "висока", "med": "середня", "low": "низька"}[t.relevance] }}</span></td>
+      <td>{{ "✅ підтверджено" if t.status == "confirmed" else "💭 гіпотеза" }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>

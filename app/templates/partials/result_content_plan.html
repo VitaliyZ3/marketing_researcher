@@ -1,0 +1,17 @@
+<div class="table-wrap">
+<table class="plan">
+  <thead><tr><th>День</th><th>Канал</th><th>Рубрика</th><th>Формат</th><th>Персона</th><th>Тема і гачок</th><th>Текст / тези</th><th>CTA</th><th>🖼</th></tr></thead>
+  <tbody>
+  {% for i in output["items"]|sort(attribute="day") %}
+    <tr>
+      <td><strong>{{ i.day }}</strong><br><small>{{ i.date }}</small><br><small class="muted">{{ i.ref }}</small></td>
+      <td>{{ i.channel }}</td><td>{{ i.rubric }}</td><td>{{ i.format }}</td><td>{{ i.persona }}</td>
+      <td><strong>{{ i.topic }}</strong><br><small>🎣 {{ i.hook }}</small></td>
+      <td><small>{{ i.text }}</small></td>
+      <td><small>{{ i.cta }}</small></td>
+      <td>{{ "так" if i.needs_creative else "—" }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>

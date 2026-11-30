@@ -1,0 +1,84 @@
+# app — застосунок
+
+## Опис
+
+Пакет FastAPI-застосунку: серверний рендеринг Jinja2 + HTMX (SSE-розширення), SQLite через SQLModel, кроки маркетингового ланцюга через `claude-agent-sdk`. Один процес, один користувач, стан фонових запусків — у пам'яті процесу.
+
+## Файли та бізнес-логіка
+
+### Корінь пакета
+
+| Файл | Що робить |
+|---|---|
+| `main.py` | Створює `app`, монтує `/static`, підключає роутери `projects`, `steps`, `creatives`, `export`. У `lifespan` створює `data_dir`/`exports_dir`, викликає `scrub_conflicting_env()`, попереджає про відсутній токен, викликає `init_db()`. |
+| `config.py` | `Settings` (pydantic-settings, `.env`): `claude_code_oauth_token` (`SecretStr`), `claude_model`, `claude_max_turns_research`/`_simple`, `claude_timeout_seconds`, `claude_cli_path`, `data_dir`; властивості `db_path`, `exports_dir`, `has_token`. `get_settings()` кешується через `lru_cache`. |
+| `db.py` | Лінивий глобальний `Engine` (`get_engine`), `set_engine` для тестів, `init_db()` = `create_all` + `_fail_interrupted_runs()` (усі `pending`/`running` → `failed`), FastAPI-залежність `get_session()`. |
+| `models.py` | Таблиці `Project`, `StepRun`, `Creative`, `UsageLog`; `utcnow()`. Усі дати — UTC. JSON зберігається рядками (`brief_json`, `input_json`, `output_json`, `meta_json`). |
+| `schemas.py` | Pydantic-схеми виходу кроків (`BriefDraft`, `TrendsResult`, `AudienceResult`, `StrategyResult`, `ContentPlanResult`, `CreativesResult`) і вкладені моделі. Дефолти `geo="Україна"`, `content_language="українська"`, ліміт питань `MAX_CLARIFY_QUESTIONS = 5`. |
+
+### `pipeline/`
+
+Кроки ланцюга, DAG залежностей і логіка «застарілості». Детально — у `app/pipeline/CLAUDE.md`.
+
+### `services/`
+
+| Файл | Що робить |
+|---|---|
+| `claude_agent.py` | Єдина точка виклику Claude. `run_structured(prompt, system_prompt, schema_model, max_turns, on_event, settings)` → `AgentResult(output, usages)`. Всередині — `_query_once` (один виклик SDK у тимчасовому `cwd`, трансляція подій у `on_event`: `system`/`text`/`search`/`fetch`/`tool`/`warning`), `_build_options` (ізоляція агента), `extract_json` (запасний розбір тексту), `_friendly_error` (мапінг помилок на українські повідомлення). Будь-яка помилка → `ClaudeAgentError(user_message, usages)`. CLI-перевірка: `python -m app.services.claude_agent "ping"`. |
+| `runner.py` | Фоновий запуск і SSE. `create_run` → `StepRun(pending)` + шина; `start_step`/`start_all` породжують `asyncio`-задачі (`_tasks` тримає посилання); `execute_run` ніколи не кидає винятків. Після успіху: `output_json`, облік витрат, `mark_downstream_stale` (крім `brief`), для `creatives` — рядки `Creative`. `RunBus` зберігає історію подій (готові `<li>`), `subscribe` віддає історію + нові події до `done`, шина живе `BUS_TTL_SECONDS` після завершення. |
+| `usage.py` | `log_claude_usage` (пише `UsageLog`, не комітить) і `project_usage` (агрегати загалом і по кроках для блоку витрат). |
+
+### `routes/`
+
+| Файл | Маршрути та логіка |
+|---|---|
+| `__init__.py` | Спільний `templates` (Jinja2), глобали шаблонів `STATUS_LABELS` і `has_token()`, фільтр `dt` (UTC → локальний час), `get_project_or_404`. |
+| `projects.py` | `/` (список), `/projects/new`, `POST /projects` (створення + запуск `brief`), екран брифу: `GET /projects/{id}/brief` і `/brief/panel`, `POST /brief/answers` (другий прохід з відповідями або `?skip=true`, якщо відповідей немає), `POST /brief/regenerate` (новий `raw_input`, скидає `brief_json`), `POST /brief` (валідація форми → `Brief`, запис `brief_json`, `mark_downstream_stale("brief")`), `GET /projects/{id}` (сторінка проєкту; без брифу — редирект). `brief_context` — машина станів екрана брифу: `running → questions → confirm`, `edit` для підтвердженого, `failed`. |
+| `steps.py` | `POST /projects/{id}/steps/{step}/run` (не запускає повторно, якщо вже `pending`/`running`), `POST /projects/{id}/run-all`, `GET .../steps/{step}/card?run_id=` (перемикання історії запусків, ставить `HX-Trigger: stepsChanged`), `GET /projects/{id}/usage`, `GET /runs/{id}/events` (SSE). Допустимі кроки — лише з `PIPELINE_ORDER`, інакше 404. |
+| `creatives.py` | `GET /projects/{id}/creatives` (редактор промптів), `POST /creatives/{id}` (зберігає промпт і формат `1:1`/`9:16`, статус `edited`). `creatives_with_context` з'єднує рядки `Creative` останнього придатного запуску з позиціями контент-плану. |
+| `export.py` | `GET /projects/{id}/export.md`: `build_markdown` збирає звіт з брифу й останніх придатних результатів (з позначкою «застаріло»), пише копію в `exports_dir`, віддає як вкладення. Креативи беруться з таблиці `Creative` (тобто з урахуванням правок). |
+
+### `prompts/`
+
+Системні промпти кроків, `<step>.md`, українською. Містять роль, методику й вимоги до полів. Їх читає `Step.system_prompt` під час кожного запуску.
+
+### `templates/` і `static/`
+
+- `base.html` — підключає Pico CSS, HTMX 2 і `htmx-ext-sse` з CDN, `/static/app.css`, `/static/app.js`.
+- Сторінки: `index.html`, `new_project.html`, `brief.html`, `project.html`, `creatives.html`.
+- `partials/brief_panel.html` — панель брифу за станом з `brief_context`. Під час виконання підписується на `/runs/{id}/events`, а на `sse:done` перезавантажує себе через `/brief/panel`.
+- `partials/steps.html` → `step_card.html` для кожного кроку. Картка показує лог через SSE (`sse-swap="log"`, `hx-swap="beforeend"`), на `sse:done` перезапитує `/card`. Результат рендериться через `{% include "partials/result_" ~ step ~ ".html" %}`.
+- `partials/usage.html` оновлюється на подію `stepsChanged`.
+- `static/app.js` — лише копіювання промпту в буфер обміну (`[data-copy]`).
+
+## Залежності між модулями
+
+Напрям імпортів (лише згори вниз):
+
+```
+main → routes → services.runner → pipeline → services.claude_agent → config
+                 │                    └→ models, schemas
+                 ├→ services.usage → models, services.claude_agent (CallUsage)
+                 └→ pipeline.base (latest_*, mark_downstream_stale), schemas, db
+db → config, models
+```
+
+- `claude_agent.py` і `schemas.py` не імпортують нічого з `app`, крім `config`. Тримай їх такими.
+- `pipeline` не знає про `runner` і `routes`; `runner` не знає про `routes`.
+- Зовнішні залежності: `fastapi`, `sse-starlette`, `sqlmodel`, `pydantic(-settings)`, `jinja2`, `claude-agent-sdk` (імпортується ліниво всередині функцій `claude_agent.py`).
+- Тести (`tests/`) підміняють `get_settings` у модулях, `db._engine` через `set_engine`, `claude_agent._query_once` і `Step.run` — не ламай ці точки підміни.
+
+## Контракти написання коду
+
+1. **Мова.** UI, повідомлення помилок (`HTTPException.detail`, `StepInputError`, `ClaudeAgentError.user_message`), коментарі, докстрінги й промпти — українською.
+2. **Налаштування.** Лише через `get_settings()` усередині функції (не на рівні модуля). Якщо новий модуль імпортує `get_settings`, додай його в список патчу фікстури `settings` у `tests/conftest.py`.
+3. **Сесії БД.** У маршрутах — `Depends(get_session)`. У фонових задачах — власний `with Session(get_engine())`, ORM-об'єкти між сесіями не передавати (лише `id`). Перед довгим `await` закривай сесію (див. `runner._execute`, `run_events`).
+4. **Статуси `StepRun`** — лише з `RUN_STATUSES`. `stale` ставить тільки `mark_downstream_stale`. Нічого не запускається автоматично через `stale`.
+5. **Фонова робота** — лише через `runner.start_step`/`start_all`. `execute_run` не повинен кидати винятків, кожен вихід завершується `publish_done`.
+6. **Події SSE** — через `publish_log(run_id, kind, text)`. Текст екранується там, HTML не збирай вручну деінде.
+7. **Claude** — лише через `claude_agent.run_structured`. Не послаблюй `_build_options` (тільки `WebSearch`/`WebFetch`, `setting_sources=[]`, без MCP, `dontAsk`, тимчасовий `cwd`, лише `CLAUDE_CODE_OAUTH_TOKEN`). Нові помилки SDK → `ClaudeAgentError` з українським `user_message` і зібраними `usages`.
+8. **Облік витрат.** Кожен виклик Claude, зокрема невдалий, має потрапити в `UsageLog` через `log_claude_usage`.
+9. **Схеми.** Без `minItems`/`maxLength` (див. докстрінг `schemas.py`). Зміна схеми кроку = оновити `tests/fixtures/<step>.json`, `partials/result_<step>.html` і `build_markdown`.
+10. **Моделі.** Міграцій немає: зміна таблиць вимагає видалити локальний `data/app.db`. Дати — `utcnow()`/UTC, у шаблонах — фільтр `dt`.
+11. **Маршрути, що повертають фрагменти для HTMX,** віддають `partials/*` через `templates.TemplateResponse(request, ...)`. Повні сторінки після POST — `RedirectResponse(..., status_code=303)`.
+12. **Без нових зовнішніх API** для трендів і без `openai`/`Pillow` (генерацію зображень відкладено).

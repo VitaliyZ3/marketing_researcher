@@ -161,6 +161,8 @@ def build_markdown(session: Session, project: Project) -> str:
             if meta.get("on_image_text"):
                 md += [f"Текст на зображенні: «{meta['on_image_text']}»", ""]
             md += ["```text", c.prompt, "```", ""]
+            if c.image_status == "done" and c.image_path:
+                md += [f"Зображення: `{(get_settings().data_dir / c.image_path).as_posix()}`", ""]
     else:
         md += ["_Крок не виконано._", ""]
 

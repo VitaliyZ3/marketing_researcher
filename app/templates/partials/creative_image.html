@@ -1,0 +1,57 @@
+{#- Блок зображення креативу. Перезапитує себе: кожні 3 с під час генерації, після збереження промпту
+    (creative-saved-<id>) і після «Згенерувати всі» (images-queued). Очікує змінну `c` (Creative). -#}
+{%- from "partials/icons.html" import icon -%}
+{%- import "partials/ui.html" as ui -%}
+{%- set generating = c.image_status == "generating" -%}
+{%- set outdated = c.image_path and (c.image_prompt != c.prompt or c.image_format != c.format) -%}
+<div id="image-{{ c.id }}" class="creative-image mt-5 border-t border-mr-line pt-4"
+     hx-get="/creatives/{{ c.id }}/image-panel" hx-swap="outerHTML"
+     hx-trigger="creative-saved-{{ c.id }} from:body, images-queued from:body{% if generating %}, every 3s{% endif %}">
+  <div class="flex flex-wrap items-center gap-2">
+    <span class="inline-flex items-center gap-1.5 text-sm font-medium">{{ icon("image", "h-4 w-4 text-mr-muted") }}Зображення</span>
+    {% if c.image_path and c.image_status != "generating" %}
+      <span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium text-mr-done bg-mr-done-soft">{{ icon("check-circle", "h-3.5 w-3.5") }}Зображення готове</span>
+    {% endif %}
+    {% if outdated %}
+      <span class="image-outdated inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium text-mr-stale bg-mr-stale-soft">{{ icon("refresh", "h-3.5 w-3.5") }}Промпт змінено після генерації</span>
+    {% endif %}
+  </div>
+
+  {% if generating %}
+    <p class="image-generating mt-3 inline-flex items-center gap-2 text-sm text-mr-running">{{ icon("loader", "h-4 w-4 mr-spin") }}Генерую зображення… Зазвичай це триває до двох хвилин.</p>
+  {% elif c.image_status == "failed" %}
+    <div class="mt-3">
+      {% call ui.notice("failed", "Не вдалося згенерувати зображення") %}{{ c.image_error }}{% endcall %}
+    </div>
+  {% endif %}
+
+  {% if c.image_path %}
+    <figure class="mt-3">
+      <img src="/creatives/{{ c.id }}/image.png?v={{ c.image_generated_at.timestamp()|int if c.image_generated_at else 0 }}"
+           alt="Зображення для {{ c.plan_item_ref }}" loading="lazy"
+           class="max-h-96 w-auto rounded-xl border border-mr-line bg-mr-sunken">
+      <figcaption class="mt-1.5 text-xs text-mr-muted">
+        {{ c.image_format }}{% if c.image_generated_at %} · {{ c.image_generated_at|dt }}{% endif %}{% if c.image_cost_usd is not none %} · ${{ "%.4f"|format(c.image_cost_usd) }}{% endif %}
+      </figcaption>
+    </figure>
+    {% if outdated %}<p class="mt-2 text-sm text-mr-muted">Зображення зроблено зі старої версії промпту. Перегенеруйте його, щоб врахувати зміни.</p>{% endif %}
+  {% endif %}
+
+  <div class="mt-3 flex flex-wrap items-center gap-3">
+    {% if has_openai_key() %}
+      <button type="button" class="{{ ui.btn('secondary', 'sm') }}"
+              hx-post="/creatives/{{ c.id }}/image" hx-target="#image-{{ c.id }}" hx-swap="outerHTML"
+              {% if generating %}disabled{% endif %}>
+        {% if c.image_status == "failed" %}{{ icon("refresh", "h-3.5 w-3.5") }}Спробувати ще раз
+        {% elif c.image_path %}{{ icon("refresh", "h-3.5 w-3.5") }}Перегенерувати
+        {% else %}{{ icon("image", "h-3.5 w-3.5") }}Згенерувати зображення{% endif %}
+      </button>
+    {% else %}
+      <button type="button" class="{{ ui.btn('secondary', 'sm') }}" disabled>{{ icon("image", "h-3.5 w-3.5") }}Згенерувати зображення</button>
+      <span class="text-xs text-mr-muted">Потрібен ключ OPENAI_API_KEY.</span>
+    {% endif %}
+    {% if c.image_path %}
+      <a href="/creatives/{{ c.id }}/image.png?download=1" class="{{ ui.btn('ghost', 'sm') }}">{{ icon("download", "h-3.5 w-3.5") }}Завантажити PNG</a>
+    {% endif %}
+  </div>
+</div>

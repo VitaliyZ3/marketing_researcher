@@ -77,3 +77,17 @@ def test_creatives_postprocess_keeps_only_items_needing_creative():
         {"content_plan": load_fixture("content_plan")},
     )
     assert [c.plan_item_ref for c in out.creatives] == ["D1-1", "D3-1"]
+
+
+def test_interrupted_image_generation_fails_on_init(session, project):
+    from app.db import _fail_interrupted_images
+    from app.models import Creative
+
+    run = add_run(session, project.id, "creatives")
+    c = Creative(project_id=project.id, step_run_id=run.id, plan_item_ref="D1-1", prompt="p", image_status="generating")
+    session.add(c)
+    session.commit()
+    _fail_interrupted_images()
+    session.expire_all()
+    failed = session.get(Creative, c.id)
+    assert (failed.image_status, failed.image_error) == ("failed", "Генерацію перервано перезапуском застосунку.")

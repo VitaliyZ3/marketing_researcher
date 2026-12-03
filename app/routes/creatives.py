@@ -47,4 +47,4 @@ def update_creative(
     creative.status = "edited"
     session.add(creative)
     session.commit()
-    return HTMLResponse('<small class="saved">Збережено ✓</small>')
+    return HTMLResponse('<span class="saved text-sm font-medium text-mr-done">Збережено</span>')

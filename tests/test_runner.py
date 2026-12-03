@@ -95,3 +95,11 @@ async def test_start_all_cancels_rest_after_failure(session, project, mock_step_
 async def test_subscribe_to_finished_run_without_bus_returns_done():
     events = [e async for e in runner.subscribe(999999, finished_in_db=True)]
     assert events == [{"event": "done", "data": "done"}]
+
+
+async def test_publish_log_human_label_and_escaping():
+    runner.publish_log(424242, "search", "<script>alert(1)</script>")
+    runner.publish_done(424242)
+    html = (await _collect(424242))[0]["data"]
+    assert '<li class="log-search">' in html and '<span class="log-label">Шукаю</span>' in html
+    assert "<script>" not in html and "&lt;script&gt;" in html

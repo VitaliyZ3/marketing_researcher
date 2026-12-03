@@ -21,9 +21,9 @@ from app.services.usage import log_claude_usage
 
 logger = logging.getLogger(__name__)
 
-LOG_ICONS = {
-    "system": "⚙️", "text": "💬", "search": "🔎", "fetch": "🌐",
-    "tool": "🛠️", "warning": "⚠️", "error": "❌", "info": "ℹ️",
+LOG_LABELS = {
+    "system": "Готуюсь", "text": "Думаю", "search": "Шукаю", "fetch": "Читаю сторінку",
+    "tool": "Працюю з даними", "warning": "Увага", "error": "Помилка", "info": "Етап",
 }
 
 
@@ -52,8 +52,8 @@ def _bus(run_id: int) -> RunBus:
 
 def publish_log(run_id: int, kind: str, text: str) -> None:
     time = datetime.now().strftime("%H:%M:%S")
-    icon = LOG_ICONS.get(kind, "•")
-    html = f'<li class="log-{kind}"><time>{time}</time> {icon} {escape(text)}</li>'
+    label = LOG_LABELS.get(kind, "Подія")
+    html = f'<li class="log-{kind}"><time>{time}</time> <span class="log-label">{label}</span> {escape(text)}</li>'
     _bus(run_id).publish("log", html)
 
 

@@ -1,20 +1,39 @@
-<p><strong>Позиціонування:</strong> {{ output.positioning }}</p>
-<h4>Ключові меседжі</h4>
-<ul>{% for km in output.key_messages %}<li><strong>{{ km.persona }}:</strong> {{ km.messages|join('; ') }}</li>{% endfor %}</ul>
-<div class="grid">
+{% import "partials/ui.html" as ui %}
+<div class="rounded-xl bg-mr-accent-soft/60 p-4">
+  <p class="text-xs font-semibold uppercase tracking-wider text-mr-accent">Позиціонування</p>
+  <p class="mt-1 text-base font-medium">{{ output.positioning }}</p>
+</div>
+
+{{ ui.section_title("Ключові меседжі") }}
+<div class="grid gap-3 md:grid-cols-2">
+{% for km in output.key_messages %}
+  <div class="rounded-xl border border-mr-line p-4">
+    <p class="font-semibold">{{ km.persona }}</p>
+    <ul class="mt-2 list-disc space-y-1 pl-5">{% for m in km.messages %}<li>{{ m }}</li>{% endfor %}</ul>
+  </div>
+{% endfor %}
+</div>
+
+<div class="mt-6 grid gap-6 md:grid-cols-2">
   <div>
-    <h4>Канали</h4>
-    <ul>{% for c in output.channels %}<li><strong>{{ c.name }}</strong> — {{ c.rationale }}</li>{% endfor %}</ul>
+    {{ ui.section_title("Канали") }}
+    <ul class="space-y-2">{% for c in output.channels %}<li><span class="font-medium">{{ c.name }}</span> <span class="text-mr-ink/80">— {{ c.rationale }}</span></li>{% endfor %}</ul>
   </div>
   <div>
-    <h4>Контент-рубрики</h4>
-    <ul>{% for r in output.rubrics %}<li><strong>{{ r.name }}</strong> — {{ r.description }}</li>{% endfor %}</ul>
+    {{ ui.section_title("Рубрики контенту") }}
+    <ul class="space-y-2">{% for r in output.rubrics %}<li><span class="font-medium">{{ r.name }}</span> <span class="text-mr-ink/80">— {{ r.description }}</span></li>{% endfor %}</ul>
   </div>
 </div>
-<h4>Тон голосу</h4>
-<p class="prewrap">{{ output.tone_of_voice }}</p>
-<h4>KPI</h4>
-<table>
-  <thead><tr><th>Метрика</th><th>Ціль</th></tr></thead>
-  <tbody>{% for k in output.kpis %}<tr><td>{{ k.metric }}</td><td>{{ k.target }}</td></tr>{% endfor %}</tbody>
-</table>
+
+{{ ui.section_title("Тон голосу") }}
+<p class="mr-prewrap">{{ output.tone_of_voice }}</p>
+
+{{ ui.section_title("Цілі та як їх виміряти") }}
+<div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+{% for k in output.kpis %}
+  <div class="rounded-xl border border-mr-line p-3">
+    <p class="text-xs text-mr-muted">{{ k.metric }}</p>
+    <p class="mt-0.5 font-semibold">{{ k.target }}</p>
+  </div>
+{% endfor %}
+</div>

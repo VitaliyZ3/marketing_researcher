@@ -1,13 +1,16 @@
-<section id="steps">
-  <div class="page-head">
-    <h2>Кроки аналізу</h2>
-    <button hx-post="/projects/{{ project.id }}/run-all" hx-target="#steps" hx-swap="outerHTML"
-            hx-confirm="Запустити всі кроки 1–5 послідовно? Це витрачає ліміт підписки Claude."
-            {% if any_busy %}disabled{% endif %}>▶ Запустити все</button>
+{% import "partials/ui.html" as ui %}
+{% from "partials/icons.html" import icon %}
+<section id="steps" class="space-y-4">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <h2 class="text-lg font-semibold">Кроки дослідження</h2>
+    <button class="{{ ui.btn('ghost', 'sm') }}" hx-post="/projects/{{ project.id }}/run-all" hx-target="#steps" hx-swap="outerHTML"
+            hx-confirm="Запустити всі кроки по черзі? Це використовує ліміт вашої підписки Claude."
+            {% if any_busy %}disabled{% endif %}>{{ icon("play", "h-3.5 w-3.5") }}Запустити все</button>
   </div>
   {% for card in cards %}
     {% with project=card.project, step=card.step, title=card.title, deps=card.deps, run=card.run, latest=card.latest,
-            is_latest=card.is_latest, output=card.output, history=card.history, busy=card.busy %}
+            is_latest=card.is_latest, output=card.output, history=card.history, busy=card.busy,
+            fallback_run=card.fallback_run, fallback_output=card.fallback_output, index=loop.index %}
       {% include "partials/step_card.html" %}
     {% endwith %}
   {% endfor %}

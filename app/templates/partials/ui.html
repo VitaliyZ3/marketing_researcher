@@ -1,0 +1,116 @@
+{#- Спільні UI-компоненти на Tailwind. Єдине джерело вигляду кнопок, полів, карток, бейджів і нотисів. -#}
+{%- from "partials/icons.html" import icon -%}
+
+{%- set _btn_variants = {
+  "primary": "bg-mr-accent text-mr-accent-ink hover:bg-mr-accent/90 border border-transparent shadow-sm",
+  "secondary": "bg-mr-surface text-mr-ink border border-mr-line hover:bg-mr-sunken shadow-sm",
+  "ghost": "bg-transparent text-mr-muted border border-transparent hover:text-mr-ink hover:bg-mr-sunken",
+} -%}
+{%- set _btn_sizes = {"sm": "h-8 px-3 text-sm", "md": "h-10 px-4 text-sm"} -%}
+
+{#- Класи кнопки (для <button> і посилань-кнопок). -#}
+{%- macro btn(variant="primary", size="md") -%}
+inline-flex items-center justify-center gap-2 rounded-lg font-medium whitespace-nowrap no-underline transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-mr-accent/40 disabled:opacity-50 disabled:cursor-not-allowed {{ _btn_sizes[size] }} {{ _btn_variants[variant] }}
+{%- endmacro -%}
+
+{#- Класи текстових полів і селектів. -#}
+{%- macro input() -%}
+block w-full rounded-lg border-mr-line bg-mr-surface text-mr-ink text-sm placeholder:text-mr-muted/70 shadow-sm focus:border-mr-accent focus:ring-mr-accent/30
+{%- endmacro -%}
+
+{%- macro label() -%}block text-sm font-medium text-mr-ink mb-1.5{%- endmacro -%}
+
+{#- Картка-поверхня. -#}
+{%- macro card(extra="") -%}
+rounded-2xl border border-mr-line bg-mr-surface shadow-sm {{ extra }}
+{%- endmacro -%}
+
+{%- set _status = {
+  None: ("circle-dashed", "text-mr-muted bg-mr-sunken"),
+  "pending": ("clock", "text-mr-running bg-mr-running-soft"),
+  "running": ("loader", "text-mr-running bg-mr-running-soft"),
+  "done": ("check-circle", "text-mr-done bg-mr-done-soft"),
+  "failed": ("x-circle", "text-mr-failed bg-mr-failed-soft"),
+  "stale": ("refresh", "text-mr-stale bg-mr-stale-soft"),
+} -%}
+
+{#- Іконка стану кроку (крутиться для running). -#}
+{%- macro status_icon(status, cls="h-4 w-4") -%}
+{{ icon(_status[status][0], cls ~ (" mr-spin" if status == "running" else "")) }}
+{%- endmacro -%}
+
+{%- macro status_badge(status) -%}
+<span class="status-badge inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium {{ _status[status][1] }}">{{ status_icon(status, "h-3.5 w-3.5") }}{{ STATUS_LABELS[status] }}</span>
+{%- endmacro -%}
+
+{#- Класи кольорового «чипа» стану (для степера). -#}
+{%- macro status_tone(status) -%}{{ _status[status][1] }}{%- endmacro -%}
+
+{%- set _notice = {
+  "failed": ("x-circle", "border-mr-failed/30 bg-mr-failed-soft text-mr-ink", "text-mr-failed"),
+  "stale": ("refresh", "border-mr-stale/30 bg-mr-stale-soft text-mr-ink", "text-mr-stale"),
+  "info": ("info", "border-mr-running/30 bg-mr-running-soft text-mr-ink", "text-mr-running"),
+  "done": ("check-circle", "border-mr-done/30 bg-mr-done-soft text-mr-ink", "text-mr-done"),
+} -%}
+
+{#- Повідомлення з іконкою. Тіло (caller) — необов'язкове. -#}
+{%- macro notice(kind, title) -%}
+<div class="notice flex gap-3 rounded-xl border px-4 py-3 text-sm {{ _notice[kind][1] }}" role="{{ 'alert' if kind == 'failed' else 'status' }}">
+  {{ icon(_notice[kind][0], "h-5 w-5 mt-px " ~ _notice[kind][2]) }}
+  <div class="min-w-0 flex-1">
+    {% if title %}<p class="font-medium break-words">{{ title }}</p>{% endif %}
+    {% if caller %}<div class="text-mr-ink/80 break-words">{{ caller() }}</div>{% endif %}
+  </div>
+</div>
+{%- endmacro -%}
+
+{#- Порожній стан: заголовок, пояснення, дії (caller). -#}
+{%- macro empty_state(title, text, icon_name="folder") -%}
+<div class="empty-state {{ card('px-6 py-12 text-center') }}">
+  <span class="mx-auto mb-4 inline-flex h-12 w-12 items-center justify-center rounded-full bg-mr-accent-soft text-mr-accent">{{ icon(icon_name, "h-6 w-6") }}</span>
+  <h2 class="text-lg font-semibold">{{ title }}</h2>
+  {% if text %}<p class="mx-auto mt-1 max-w-md text-sm text-mr-muted">{{ text }}</p>{% endif %}
+  {% if caller %}<div class="mt-6">{{ caller() }}</div>{% endif %}
+</div>
+{%- endmacro -%}
+
+{#- Згорнутий блок «Технічні деталі». -#}
+{%- macro tech_details(title="Технічні деталі", extra="") -%}
+<details class="tech-details group {{ extra }}">
+  <summary class="inline-flex cursor-pointer list-none items-center gap-1.5 text-xs font-medium text-mr-muted hover:text-mr-ink [&::-webkit-details-marker]:hidden">
+    {{ icon("settings", "h-3.5 w-3.5") }}{{ title }}{{ icon("chevron-down", "h-3.5 w-3.5 transition-transform group-open:rotate-180") }}
+  </summary>
+  <div class="mt-3 space-y-3 text-sm">{{ caller() }}</div>
+</details>
+{%- endmacro -%}
+
+{#- Заголовок сторінки з «хлібними крихтами». crumbs — список (назва, url | None). -#}
+{%- macro page_head(title, subtitle=None, crumbs=None) -%}
+<div class="mb-8">
+  {% if crumbs %}
+  <nav aria-label="Навігація" class="mb-3 flex flex-wrap items-center gap-1.5 text-sm text-mr-muted">
+    {% for name, url in crumbs %}
+      {% if url %}<a href="{{ url }}" class="hover:text-mr-ink">{{ name }}</a>{% else %}<span class="text-mr-ink truncate max-w-[16rem]">{{ name }}</span>{% endif %}
+      {% if not loop.last %}<span aria-hidden="true">/</span>{% endif %}
+    {% endfor %}
+  </nav>
+  {% endif %}
+  <div class="flex flex-wrap items-end justify-between gap-4">
+    <div class="min-w-0">
+      <h1 class="text-2xl sm:text-3xl font-semibold tracking-tight break-words">{{ title }}</h1>
+      {% if subtitle %}<p class="mt-1.5 max-w-2xl text-mr-muted">{{ subtitle }}</p>{% endif %}
+    </div>
+    {% if caller %}<div class="flex flex-wrap items-center gap-2">{{ caller() }}</div>{% endif %}
+  </div>
+</div>
+{%- endmacro -%}
+
+{#- Підпис-заголовок розділу всередині результату. -#}
+{%- macro section_title(text) -%}
+<h4 class="mb-3 mt-6 first:mt-0 text-xs font-semibold uppercase tracking-wider text-mr-muted">{{ text }}</h4>
+{%- endmacro -%}
+
+{#- Посилання на джерело. -#}
+{%- macro source_link(url, date=None) -%}
+<a href="{{ url }}" target="_blank" rel="noopener" class="inline-flex max-w-full items-center gap-1 text-mr-accent hover:underline">{{ icon("external", "h-3.5 w-3.5") }}<span class="truncate">{{ url|replace("https://", "")|replace("http://", "")|replace("www.", "")|truncate(48, true, "…") }}</span></a>{% if date and date != "невідомо" %}<span class="text-mr-muted"> · {{ date }}</span>{% endif %}
+{%- endmacro -%}

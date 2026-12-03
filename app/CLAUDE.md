@@ -25,17 +25,17 @@
 | Файл | Що робить |
 |---|---|
 | `claude_agent.py` | Єдина точка виклику Claude. `run_structured(prompt, system_prompt, schema_model, max_turns, on_event, settings)` → `AgentResult(output, usages)`. Всередині — `_query_once` (один виклик SDK у тимчасовому `cwd`, трансляція подій у `on_event`: `system`/`text`/`search`/`fetch`/`tool`/`warning`), `_build_options` (ізоляція агента), `extract_json` (запасний розбір тексту), `_friendly_error` (мапінг помилок на українські повідомлення). Будь-яка помилка → `ClaudeAgentError(user_message, usages)`. CLI-перевірка: `python -m app.services.claude_agent "ping"`. |
-| `runner.py` | Фоновий запуск і SSE. `create_run` → `StepRun(pending)` + шина; `start_step`/`start_all` породжують `asyncio`-задачі (`_tasks` тримає посилання); `execute_run` ніколи не кидає винятків. Після успіху: `output_json`, облік витрат, `mark_downstream_stale` (крім `brief`), для `creatives` — рядки `Creative`. `RunBus` зберігає історію подій (готові `<li>`), `subscribe` віддає історію + нові події до `done`, шина живе `BUS_TTL_SECONDS` після завершення. |
+| `runner.py` | Фоновий запуск і SSE. `create_run` → `StepRun(pending)` + шина; `start_step`/`start_all` породжують `asyncio`-задачі (`_tasks` тримає посилання); `execute_run` ніколи не кидає винятків. Після успіху: `output_json`, облік витрат, `mark_downstream_stale` (крім `brief`), для `creatives` — рядки `Creative`. `publish_log` формує рядок `<li class="log-{kind}">` з часом і текстовою міткою `<span class="log-label">` з `LOG_LABELS` (невідомий `kind` → «Подія»). `RunBus` зберігає історію подій (готові `<li>`), `subscribe` віддає історію + нові події до `done`, шина живе `BUS_TTL_SECONDS` після завершення. |
 | `usage.py` | `log_claude_usage` (пише `UsageLog`, не комітить) і `project_usage` (агрегати загалом і по кроках для блоку витрат). |
 
 ### `routes/`
 
 | Файл | Маршрути та логіка |
 |---|---|
-| `__init__.py` | Спільний `templates` (Jinja2), глобали шаблонів `STATUS_LABELS` і `has_token()`, фільтр `dt` (UTC → локальний час), `get_project_or_404`. |
-| `projects.py` | `/` (список), `/projects/new`, `POST /projects` (створення + запуск `brief`), екран брифу: `GET /projects/{id}/brief` і `/brief/panel`, `POST /brief/answers` (другий прохід з відповідями або `?skip=true`, якщо відповідей немає), `POST /brief/regenerate` (новий `raw_input`, скидає `brief_json`), `POST /brief` (валідація форми → `Brief`, запис `brief_json`, `mark_downstream_stale("brief")`), `GET /projects/{id}` (сторінка проєкту; без брифу — редирект). `brief_context` — машина станів екрана брифу: `running → questions → confirm`, `edit` для підтвердженого, `failed`. |
-| `steps.py` | `POST /projects/{id}/steps/{step}/run` (не запускає повторно, якщо вже `pending`/`running`), `POST /projects/{id}/run-all`, `GET .../steps/{step}/card?run_id=` (перемикання історії запусків, ставить `HX-Trigger: stepsChanged`), `GET /projects/{id}/usage`, `GET /runs/{id}/events` (SSE). Допустимі кроки — лише з `PIPELINE_ORDER`, інакше 404. |
-| `creatives.py` | `GET /projects/{id}/creatives` (редактор промптів), `POST /creatives/{id}` (зберігає промпт і формат `1:1`/`9:16`, статус `edited`). `creatives_with_context` з'єднує рядки `Creative` останнього придатного запуску з позиціями контент-плану. |
+| `__init__.py` | Спільний `templates` (Jinja2), глобали шаблонів `STATUS_LABELS` (людські підписи статусів: «Ще не запускали», «У черзі», «Працюю…», «Готово», «Не вдалося», «Варто оновити»), `STEP_BLURBS` (одне речення для маркетолога про кожен крок, крім `brief`) і `has_token()`, фільтр `dt` (UTC → локальний час), `get_project_or_404`. |
+| `projects.py` | `/` (список карток проєктів: для кожного — розібраний бриф, кількість кроків `done` з `PIPELINE_ORDER`, `has_stale`; у шаблон передається `items`), `/projects/new`, `POST /projects` (створення + запуск `brief`), екран брифу: `GET /projects/{id}/brief` і `/brief/panel`, `POST /brief/answers` (другий прохід з відповідями або `?skip=true`, якщо відповідей немає), `POST /brief/regenerate` (новий `raw_input`, скидає `brief_json`), `POST /brief` (валідація форми → `Brief`, запис `brief_json`, `mark_downstream_stale("brief")`), `GET /projects/{id}` (сторінка проєкту; без брифу — редирект). `brief_context` — машина станів екрана брифу: `running → questions → confirm`, `edit` для підтвердженого, `failed`. |
+| `steps.py` | `POST /projects/{id}/steps/{step}/run` (не запускає повторно, якщо вже `pending`/`running`), `POST /projects/{id}/run-all`, `GET .../steps/{step}/card?run_id=` (перемикання історії запусків, ставить `HX-Trigger: stepsChanged`), `GET /projects/{id}/usage`, `GET /runs/{id}/events` (SSE). Допустимі кроки — лише з `PIPELINE_ORDER`, інакше 404. `card_context` додає `fallback_run`/`fallback_output` — останній придатний (`USABLE_STATUSES`) результат, поки актуальний запуск працює або впав. `next_action(cards)` — одна рекомендація для блоку «Що далі» (`kind`: `busy`/`run_all`/`refresh_stale`/`run_step`/`all_done`, `step`, `label`); `steps_context` повертає `cards`, `any_busy`, `next_action`. |
+| `creatives.py` | `GET /projects/{id}/creatives` (редактор промптів), `POST /creatives/{id}` (зберігає промпт і формат `1:1`/`9:16`, статус `edited`, повертає фрагмент «Збережено»). `creatives_with_context` з'єднує рядки `Creative` останнього придатного запуску з позиціями контент-плану. |
 | `export.py` | `GET /projects/{id}/export.md`: `build_markdown` збирає звіт з брифу й останніх придатних результатів (з позначкою «застаріло»), пише копію в `exports_dir`, віддає як вкладення. Креативи беруться з таблиці `Creative` (тобто з урахуванням правок). |
 
 ### `prompts/`
@@ -44,12 +44,16 @@
 
 ### `templates/` і `static/`
 
-- `base.html` — підключає Pico CSS, HTMX 2 і `htmx-ext-sse` з CDN, `/static/app.css`, `/static/app.js`.
-- Сторінки: `index.html`, `new_project.html`, `brief.html`, `project.html`, `creatives.html`.
+- `base.html` — підключає шрифт Inter (Google Fonts), `/static/app.css`, Tailwind CSS з CDN (плагін `forms`) з `tailwind.config` (палітра `mr-*` на CSS-змінних, `darkMode: "media"`), HTMX 2 і `htmx-ext-sse` з CDN, `/static/app.js`. Імпортує макроси `partials/icons.html` і `partials/ui.html`; блоки `title`, `head_extra`, `page_header`, `content`. Банер про відсутній токен — через `ui.notice`.
+- `partials/icons.html` — макрос `icon(name, cls)` з inline SVG-іконками (невідома назва → `info`).
+- `partials/ui.html` — спільні макроси оформлення (`btn`, `card`, `input`, `label`, `notice`, `page_head`, `empty_state`, `tech_details`, `section_title`, `source_link`, `status_tone`, `status_icon`).
+- Сторінки: `index.html` (сітка карток проєктів із прогресом або порожній стан), `new_project.html`, `brief.html`, `project.html`, `creatives.html`.
 - `partials/brief_panel.html` — панель брифу за станом з `brief_context`. Під час виконання підписується на `/runs/{id}/events`, а на `sse:done` перезавантажує себе через `/brief/panel`.
+- `partials/overview.html` — блок `#overview` сторінки проєкту: степер статусів кроків і «Що далі» за `next_action`. Оновлюється на подію `cardsChanged` вибіркою `#overview` з `GET /projects/{id}`.
 - `partials/steps.html` → `step_card.html` для кожного кроку. Картка показує лог через SSE (`sse-swap="log"`, `hx-swap="beforeend"`), на `sse:done` перезапитує `/card`. Результат рендериться через `{% include "partials/result_" ~ step ~ ".html" %}`.
 - `partials/usage.html` оновлюється на подію `stepsChanged`.
-- `static/app.js` — лише копіювання промпту в буфер обміну (`[data-copy]`).
+- `static/app.css` — дизайн-токени `--mr-*` (формат «R G B», світла й темна тема через `prefers-color-scheme`), стилі логу (`.log`, `.log-label`), анімації `mr-spin`/`mr-pulse`, `.swatch`. Кольори задаються лише тут; шаблони користуються утилітами `mr-*`.
+- `static/app.js` — копіювання промпту в буфер обміну (`[data-copy]`, підпис у `[data-copy-label]`), автопрокрутка логу на `htmx:sseMessage`, подія `cardsChanged` на `body` після заміни `#card-*` або `#steps`.
 
 ## Залежності між модулями
 
@@ -59,7 +63,7 @@
 main → routes → services.runner → pipeline → services.claude_agent → config
                  │                    └→ models, schemas
                  ├→ services.usage → models, services.claude_agent (CallUsage)
-                 └→ pipeline.base (latest_*, mark_downstream_stale), schemas, db
+                 └→ pipeline.base (latest_*, mark_downstream_stale, PIPELINE_ORDER, DEPENDENCIES, USABLE_STATUSES), schemas, db
 db → config, models
 ```
 

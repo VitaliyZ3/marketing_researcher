@@ -1,17 +1,33 @@
 {% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% import "partials/ui.html" as ui %}
 {% block title %}Новий проєкт · MarketingResearcher{% endblock %}
 {% block content %}
-<hgroup>
-  <h1>Новий проєкт</h1>
-  <p>Опишіть бізнес своїми словами. Claude витягне структурований бриф і, якщо чогось бракує, поставить до 5 уточнювальних питань.</p>
-</hgroup>
-<form method="post" action="/projects">
-  <label>Назва проєкту
-    <input name="name" required placeholder="Напр., Кав'ярня «Зерно»">
-  </label>
-  <label>Опис бізнесу
-    <textarea name="raw_input" rows="12" required placeholder="Що продаєте, кому, де, чим відрізняєтесь від конкурентів, які цілі, які канали вже використовуєте, бюджет, кольори та стиль бренду…"></textarea>
-  </label>
-  <button type="submit">Створити й проаналізувати бриф</button>
-</form>
+{{ ui.page_head("Новий проєкт", "Опишіть бізнес так, як розповіли б колезі. Структуру ми складемо самі.", [("Проєкти", "/"), ("Новий проєкт", None)]) }}
+<div class="grid gap-6 lg:grid-cols-3">
+  <form method="post" action="/projects" class="lg:col-span-2 space-y-5 {{ ui.card('p-5 sm:p-6') }}">
+    <div>
+      <label for="name" class="{{ ui.label() }}">Назва проєкту</label>
+      <input id="name" name="name" required placeholder="Напр., Кав'ярня «Зерно»" class="{{ ui.input() }}">
+    </div>
+    <div>
+      <label for="raw_input" class="{{ ui.label() }}">Опис бізнесу</label>
+      <textarea id="raw_input" name="raw_input" rows="12" required class="{{ ui.input() }}"
+        placeholder="Наприклад: невелика кав'ярня спешелті в центрі Львова. Гості — студенти й айтівці 20–35 років. Обсмажуємо зерно самі…"></textarea>
+    </div>
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <button type="submit" class="{{ ui.btn('primary') }}">Скласти бриф{{ icon("arrow-right") }}</button>
+      <p class="text-sm text-mr-muted">Далі Claude складе бриф і, можливо, поставить кілька уточнювальних питань. Це займає 1–2 хвилини.</p>
+    </div>
+  </form>
+  <aside class="{{ ui.card('p-5 sm:p-6 h-fit') }}">
+    <h2 class="font-semibold">Що варто згадати</h2>
+    <p class="mt-1 text-sm text-mr-muted">Чим більше деталей, тим точніші тренди й стратегія.</p>
+    <ul class="mt-4 space-y-2.5 text-sm">
+      {% for item in ["Що саме ви продаєте", "Хто ваші клієнти", "Місто або країна", "Головні конкуренти", "Цілі на найближчі місяці", "Канали, де ви вже є", "Кольори й стиль бренду"] %}
+      <li class="flex items-start gap-2">{{ icon("check", "h-4 w-4 mt-0.5 text-mr-done") }}<span>{{ item }}</span></li>
+      {% endfor %}
+    </ul>
+  </aside>
+</div>
 {% endblock %}

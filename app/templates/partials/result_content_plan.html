@@ -1,17 +1,30 @@
-<div class="table-wrap">
-<table class="plan">
-  <thead><tr><th>День</th><th>Канал</th><th>Рубрика</th><th>Формат</th><th>Персона</th><th>Тема і гачок</th><th>Текст / тези</th><th>CTA</th><th>🖼</th></tr></thead>
-  <tbody>
-  {% for i in output["items"]|sort(attribute="day") %}
-    <tr>
-      <td><strong>{{ i.day }}</strong><br><small>{{ i.date }}</small><br><small class="muted">{{ i.ref }}</small></td>
-      <td>{{ i.channel }}</td><td>{{ i.rubric }}</td><td>{{ i.format }}</td><td>{{ i.persona }}</td>
-      <td><strong>{{ i.topic }}</strong><br><small>🎣 {{ i.hook }}</small></td>
-      <td><small>{{ i.text }}</small></td>
-      <td><small>{{ i.cta }}</small></td>
-      <td>{{ "так" if i.needs_creative else "—" }}</td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table>
+{% from "partials/icons.html" import icon %}
+{#- Контент-план, згрупований по днях. -#}
+<div class="space-y-4">
+{% for day, items in output["items"]|sort(attribute="day")|groupby("day") %}
+  <div class="plan-day grid gap-3 sm:grid-cols-[5rem,1fr]">
+    <div class="sm:pt-3">
+      <p class="font-semibold">День {{ day }}</p>
+      {% if items[0].date %}<p class="text-xs text-mr-muted">{{ items[0].date }}</p>{% endif %}
+    </div>
+    <div class="space-y-3">
+    {% for i in items %}
+      <div class="rounded-xl border border-mr-line p-4">
+        <div class="flex flex-wrap items-center gap-1.5 text-xs">
+          <span class="rounded-full bg-mr-accent-soft px-2 py-0.5 font-medium text-mr-accent">{{ i.channel }}</span>
+          <span class="rounded-full bg-mr-sunken px-2 py-0.5">{{ i.format }}</span>
+          <span class="rounded-full border border-mr-line px-2 py-0.5 text-mr-muted">{{ i.rubric }}</span>
+          <span class="inline-flex items-center gap-1 text-mr-muted">{{ icon("users", "h-3 w-3") }}{{ i.persona }}</span>
+          {% if i.needs_creative %}<span class="inline-flex items-center gap-1 text-mr-muted">{{ icon("image", "h-3 w-3") }}потрібне зображення</span>{% endif %}
+          <span class="ml-auto text-mr-muted">{{ i.ref }}</span>
+        </div>
+        <p class="mt-2 font-semibold">{{ i.topic }}</p>
+        <p class="mt-1 text-mr-ink/80"><span class="text-mr-muted">Перший рядок:</span> {{ i.hook }}</p>
+        <p class="mt-2 mr-prewrap text-mr-ink/90">{{ i.text }}</p>
+        <p class="mt-2 inline-flex items-center gap-1 text-xs font-medium text-mr-accent">{{ icon("arrow-right", "h-3 w-3") }}{{ i.cta }}</p>
+      </div>
+    {% endfor %}
+    </div>
+  </div>
+{% endfor %}
 </div>

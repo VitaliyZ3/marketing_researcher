@@ -1,34 +1,63 @@
-<h4>Сегменти</h4>
-<div class="table-wrap">
-<table>
-  <thead><tr><th>Сегмент</th><th>Пріоритет</th><th>Демографія</th><th>Географія</th><th>Психографія</th><th>Поведінка</th></tr></thead>
-  <tbody>
-  {% for s in output.segments %}
-    <tr><td><strong>{{ s.name }}</strong></td><td><span class="rel rel-{{ s.priority }}">{{ s.priority }}</span></td>
-      <td>{{ s.demographics }}</td><td>{{ s.geography }}</td><td>{{ s.psychographics }}</td><td>{{ s.behavior }}</td></tr>
-  {% endfor %}
-  </tbody>
-</table>
-</div>
-<h4>Персони</h4>
-<div class="persona-grid">
-{% for p in output.personas %}
-  <article class="persona">
-    <header><strong>{{ p.name }}</strong>{% if p.segment %} <small class="muted">· {{ p.segment }}</small>{% endif %}</header>
-    <p>{{ p.description }}</p>
-    <p><small><strong>Болі:</strong> {{ p.pains|join('; ') }}</small></p>
-    <p><small><strong>Мотивації:</strong> {{ p.motivations|join('; ') }}</small></p>
-    <p><small><strong>Заперечення:</strong> {{ p.objections|join('; ') }}</small></p>
-    <p><small><strong>JTBD:</strong> {{ p.jtbd.job }}<br><em>Тригер:</em> {{ p.jtbd.trigger }}<br><em>Бар'єр:</em> {{ p.jtbd.barrier }}</small></p>
-    <p><small><strong>Канали:</strong> {{ p.channels|join(', ') }} · <strong>Формати:</strong> {{ p.content_formats|join(', ') }}</small></p>
-  </article>
+{% import "partials/ui.html" as ui %}
+{% from "partials/icons.html" import icon %}
+{% set prio = {"high": ("Головний", "text-mr-done bg-mr-done-soft"), "med": ("Другорядний", "text-mr-stale bg-mr-stale-soft"), "low": ("Додатковий", "text-mr-muted bg-mr-sunken")} %}
+{{ ui.section_title("Сегменти") }}
+<div class="grid gap-3 md:grid-cols-2">
+{% for s in output.segments %}
+  <div class="rounded-xl border border-mr-line p-4">
+    <div class="flex flex-wrap items-start justify-between gap-2">
+      <h5 class="min-w-0 font-semibold break-words">{{ s.name }}</h5>
+      <span class="rounded-full px-2 py-0.5 text-xs font-medium {{ prio[s.priority][1] }}">{{ prio[s.priority][0] }}</span>
+    </div>
+    <dl class="mt-2 grid grid-cols-[auto,1fr] gap-x-3 gap-y-1 text-xs">
+      <dt class="text-mr-muted">Хто</dt><dd>{{ s.demographics }}</dd>
+      <dt class="text-mr-muted">Де</dt><dd>{{ s.geography }}</dd>
+      <dt class="text-mr-muted">Цінності</dt><dd>{{ s.psychographics }}</dd>
+      <dt class="text-mr-muted">Поведінка</dt><dd>{{ s.behavior }}</dd>
+    </dl>
+  </div>
 {% endfor %}
 </div>
+
+{{ ui.section_title("Портрети клієнтів") }}
+<div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+{% for p in output.personas %}
+  <div class="flex flex-col rounded-xl border border-mr-line p-4">
+    <div class="flex items-center gap-3">
+      <span class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-mr-accent-soft font-semibold text-mr-accent">{{ p.name[:1] }}</span>
+      <div class="min-w-0">
+        <h5 class="font-semibold break-words">{{ p.name }}</h5>
+        {% if p.segment %}<p class="text-xs text-mr-muted">{{ p.segment }}</p>{% endif %}
+      </div>
+    </div>
+    <p class="mt-3">{{ p.description }}</p>
+    <div class="mt-3 rounded-lg bg-mr-accent-soft/60 p-3 text-xs">
+      <p class="font-semibold text-mr-accent">Яку задачу вирішує</p>
+      <p class="mt-1">{{ p.jtbd.job }}</p>
+      <p class="mt-1.5"><span class="text-mr-muted">Що підштовхує:</span> {{ p.jtbd.trigger }}</p>
+      <p class="mt-0.5"><span class="text-mr-muted">Що заважає:</span> {{ p.jtbd.barrier }}</p>
+    </div>
+    <dl class="mt-3 space-y-2 text-xs">
+      <div><dt class="font-medium">Що болить</dt><dd class="text-mr-ink/80">{{ p.pains|join("; ") }}</dd></div>
+      <div><dt class="font-medium">Що мотивує</dt><dd class="text-mr-ink/80">{{ p.motivations|join("; ") }}</dd></div>
+      <div><dt class="font-medium">Сумніви</dt><dd class="text-mr-ink/80">{{ p.objections|join("; ") }}</dd></div>
+    </dl>
+    <div class="mt-auto flex flex-wrap gap-1.5 pt-3">
+      {% for ch in p.channels %}<span class="rounded-full bg-mr-sunken px-2 py-0.5 text-xs">{{ ch }}</span>{% endfor %}
+      {% for f in p.content_formats %}<span class="rounded-full border border-mr-line px-2 py-0.5 text-xs text-mr-muted">{{ f }}</span>{% endfor %}
+    </div>
+  </div>
+{% endfor %}
+</div>
+
 {% if output.audience_trends %}
-<h4>Тренди ЦА</h4>
-<ul>
+{{ ui.section_title("Що змінюється в поведінці аудиторії") }}
+<ul class="space-y-2">
 {% for t in output.audience_trends %}
-  <li><strong>{{ t.name }}</strong> — {{ t.description }} <small>(<a href="{{ t.source_url }}" target="_blank" rel="noopener">джерело</a>{% if t.source_date %}, {{ t.source_date }}{% endif %})</small></li>
+  <li class="rounded-xl border border-mr-line p-3">
+    <p><span class="font-medium">{{ t.name }}</span> — {{ t.description }}</p>
+    <p class="mt-1 text-xs">{{ ui.source_link(t.source_url, t.source_date) }}</p>
+  </li>
 {% endfor %}
 </ul>
 {% endif %}

@@ -1,15 +1,20 @@
-<details id="usage" hx-get="/projects/{{ project.id }}/usage" hx-trigger="stepsChanged from:body" hx-swap="outerHTML">
-  <summary>💰 Витрати Claude: <strong>${{ "%.4f"|format(usage.total.cost_usd) }}</strong>
+{#- Витрати Claude по проєкту. Оновлюється на подію stepsChanged. -#}
+<div id="usage" hx-get="/projects/{{ project.id }}/usage" hx-trigger="stepsChanged from:body" hx-swap="outerHTML" class="space-y-3">
+  <p class="text-mr-muted">Витрати Claude: <span class="font-semibold text-mr-ink">${{ "%.4f"|format(usage.total.cost_usd) }}</span>
     · викликів: {{ usage.total.calls }}
-    · токени: {{ "{:,}".format(usage.total.input_tokens).replace(",", " ") }} вх. / {{ "{:,}".format(usage.total.output_tokens).replace(",", " ") }} вих.</summary>
+    · токени: {{ "{:,}".format(usage.total.input_tokens).replace(",", " ") }} вх. / {{ "{:,}".format(usage.total.output_tokens).replace(",", " ") }} вих.</p>
   {% if usage.by_step %}
-  <table>
-    <thead><tr><th>Крок</th><th>Викликів</th><th>Вхідні токени</th><th>Вихідні токени</th><th>Вартість, $</th></tr></thead>
-    <tbody>
-    {% for step, row in usage.by_step.items() %}
-      <tr><td>{{ step }}</td><td>{{ row.calls }}</td><td>{{ row.input_tokens }}</td><td>{{ row.output_tokens }}</td><td>{{ "%.4f"|format(row.cost_usd) }}</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
+  <div class="overflow-x-auto rounded-xl border border-mr-line">
+    <table class="w-full text-left text-xs">
+      <thead class="bg-mr-sunken text-mr-muted">
+        <tr><th class="px-3 py-2 font-medium">Крок</th><th class="px-3 py-2 font-medium">Викликів</th><th class="px-3 py-2 font-medium">Вхідні токени</th><th class="px-3 py-2 font-medium">Вихідні токени</th><th class="px-3 py-2 font-medium">Вартість, $</th></tr>
+      </thead>
+      <tbody class="divide-y divide-mr-line">
+      {% for step, row in usage.by_step.items() %}
+        <tr><td class="px-3 py-2">{{ step }}</td><td class="px-3 py-2">{{ row.calls }}</td><td class="px-3 py-2">{{ row.input_tokens }}</td><td class="px-3 py-2">{{ row.output_tokens }}</td><td class="px-3 py-2">{{ "%.4f"|format(row.cost_usd) }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
   {% endif %}
-</details>
+</div>

@@ -1,48 +1,63 @@
 {% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% import "partials/ui.html" as ui %}
 {% block title %}Креативи · {{ project.name }}{% endblock %}
 {% block content %}
-<nav aria-label="breadcrumb">
-  <ul><li><a href="/">Проєкти</a></li><li><a href="/projects/{{ project.id }}">{{ project.name }}</a></li><li>Креативи</li></ul>
-</nav>
-<hgroup>
-  <h1>Промпти креативів</h1>
-  <p>Промпти англійською для генерації зображень. Їх можна відредагувати й скопіювати.
-    <small class="muted">Генерацію зображень (OpenAI) буде додано на наступному етапі.</small></p>
-</hgroup>
+{{ ui.page_head("Промпти креативів", "Описи зображень англійською для генератора картинок. Відредагуйте під себе й скопіюйте одним кліком.",
+                [("Проєкти", "/"), (project.name, "/projects/" ~ project.id), ("Креативи", None)]) }}
+
 {% if run and run.status == "stale" %}
-<p class="notice-stale">⚠️ Промпти застаріли: контент-план або стратегію змінено. Перезапустіть крок «Промпти креативів» на сторінці проєкту.</p>
+<div class="mb-6">
+  {% call ui.notice("stale", "Промпти могли застаріти") %}
+    Контент-план або стратегія змінились. Оновіть крок «Промпти креативів» на
+    <a href="/projects/{{ project.id }}#card-creatives" class="font-medium text-mr-accent hover:underline">сторінці проєкту</a>.
+  {% endcall %}
+</div>
 {% endif %}
+
 {% if not items %}
-<article>
-  <p>Промптів ще немає. Запустіть крок «Промпти креативів» на <a href="/projects/{{ project.id }}">сторінці проєкту</a>.</p>
-</article>
+  {% call ui.empty_state("Промптів поки немає", "Вони з'являться після кроку «Промпти креативів» — він спирається на готовий контент-план.", "image") %}
+    <a href="/projects/{{ project.id }}#card-creatives" class="{{ ui.btn('primary') }}">{{ icon("arrow-left") }}До проєкту</a>
+  {% endcall %}
 {% endif %}
+
+<div class="space-y-4">
 {% for it in items %}
   {% set c = it.creative %}{% set p = it.plan_item %}
-  <article class="creative">
-    <header class="card-head">
-      <div>
-        <strong>{{ c.plan_item_ref }}</strong>
-        <span class="badge badge-done">{{ c.format }}</span>
-        {% if c.status == "edited" %}<span class="badge badge-stale">відредаговано</span>{% endif %}
+  <article class="{{ ui.card('p-5 sm:p-6') }}">
+    <header class="flex flex-wrap items-start justify-between gap-3">
+      <div class="min-w-0">
+        <p class="text-xs font-medium text-mr-muted">
+          {% if p %}День {{ p.day }}{% if p.date %} ({{ p.date }}){% endif %} · {{ p.channel }} · {{ p.format }}{% else %}{{ c.plan_item_ref }}{% endif %}
+        </p>
+        {% if p %}<h2 class="mt-1 font-semibold break-words">{{ p.topic }}</h2>{% endif %}
       </div>
-      {% if p %}<small class="muted">День {{ p.day }}{% if p.date %} ({{ p.date }}){% endif %} · {{ p.channel }} · {{ p.format }} · {{ p.persona }}</small>{% endif %}
+      <div class="flex items-center gap-2">
+        {% if c.status == "edited" %}<span class="rounded-full bg-mr-accent-soft px-2 py-0.5 text-xs font-medium text-mr-accent">Відредаговано</span>{% endif %}
+        <span class="text-xs text-mr-muted">{{ c.plan_item_ref }}</span>
+      </div>
     </header>
-    {% if p %}<p><strong>{{ p.topic }}</strong> — <small>{{ p.hook }}</small></p>{% endif %}
-    {% if it.meta.on_image_text %}<p><small>Текст на зображенні: «{{ it.meta.on_image_text }}»</small></p>{% endif %}
-    {% if it.meta.rationale %}<p><small class="muted">{{ it.meta.rationale }}</small></p>{% endif %}
-    <form hx-post="/creatives/{{ c.id }}" hx-target="#saved-{{ c.id }}" hx-swap="innerHTML">
-      <textarea name="prompt" rows="6" id="prompt-{{ c.id }}">{{ c.prompt }}</textarea>
-      <div class="creative-actions">
-        <select name="format" aria-label="Рекомендований формат">
-          <option value="1:1" {% if c.format == "1:1" %}selected{% endif %}>1:1 — пост</option>
-          <option value="9:16" {% if c.format == "9:16" %}selected{% endif %}>9:16 — сторіс</option>
-        </select>
-        <button type="submit" class="secondary">Зберегти</button>
-        <button type="button" class="outline" data-copy="#prompt-{{ c.id }}">Копіювати</button>
-        <span id="saved-{{ c.id }}"></span>
+    {% if p %}<p class="mt-1 text-sm text-mr-muted">Для: {{ p.persona }} · {{ p.hook }}</p>{% endif %}
+    {% if it.meta.on_image_text %}<p class="mt-3 text-sm"><span class="text-mr-muted">Текст на зображенні:</span> «{{ it.meta.on_image_text }}»</p>{% endif %}
+    {% if it.meta.rationale %}<p class="mt-1 text-sm text-mr-muted">{{ it.meta.rationale }}</p>{% endif %}
+
+    <form hx-post="/creatives/{{ c.id }}" hx-target="#saved-{{ c.id }}" hx-swap="innerHTML" class="mt-4 space-y-3">
+      <textarea name="prompt" rows="6" id="prompt-{{ c.id }}" class="font-mono text-xs leading-relaxed {{ ui.input() }}">{{ c.prompt }}</textarea>
+      <div class="flex flex-wrap items-center gap-3">
+        <fieldset class="segmented inline-flex rounded-lg border border-mr-line bg-mr-sunken p-0.5" aria-label="Формат зображення">
+          {% for value, text in [("1:1", "Пост 1:1"), ("9:16", "Сторіс 9:16")] %}
+          <label class="cursor-pointer">
+            <input type="radio" name="format" value="{{ value }}" class="peer sr-only" {% if c.format == value %}checked{% endif %}>
+            <span class="block rounded-md px-3 py-1.5 text-xs font-medium text-mr-muted peer-checked:bg-mr-surface peer-checked:text-mr-ink peer-checked:shadow-sm peer-focus-visible:ring-2 peer-focus-visible:ring-mr-accent/40">{{ text }}</span>
+          </label>
+          {% endfor %}
+        </fieldset>
+        <button type="submit" class="{{ ui.btn('primary', 'sm') }}">{{ icon("check", "h-3.5 w-3.5") }}Зберегти</button>
+        <button type="button" class="{{ ui.btn('secondary', 'sm') }}" data-copy="#prompt-{{ c.id }}">{{ icon("copy", "h-3.5 w-3.5") }}<span data-copy-label>Скопіювати</span></button>
+        <span id="saved-{{ c.id }}" aria-live="polite"></span>
       </div>
     </form>
   </article>
 {% endfor %}
+</div>
 {% endblock %}

@@ -1,8 +1,13 @@
-<p>Промптів: <strong>{{ output.creatives|length }}</strong>. Редагування й копіювання — на сторінці
-  <a href="/projects/{{ project.id }}/creatives">Креативи</a>.</p>
-<ul>
+{% import "partials/ui.html" as ui %}
+{% from "partials/icons.html" import icon %}
+<p>Підготовлено промптів: <span class="font-semibold">{{ output.creatives|length }}</span>. Відредагувати й скопіювати їх можна на сторінці креативів.</p>
+<ul class="mt-3 space-y-2">
 {% for c in output.creatives[:5] %}
-  <li><strong>{{ c.plan_item_ref }}</strong> · {{ c.format }} — <small>{{ c.prompt|truncate(160, true, '…') }}</small></li>
+  <li class="flex gap-3 rounded-lg bg-mr-sunken px-3 py-2">
+    <span class="shrink-0 text-xs font-medium text-mr-muted">{{ c.plan_item_ref }} · {{ c.format }}</span>
+    <span class="min-w-0 text-xs text-mr-ink/80">{{ c.prompt|truncate(160, true, '…') }}</span>
+  </li>
 {% endfor %}
-{% if output.creatives|length > 5 %}<li class="muted">…ще {{ output.creatives|length - 5 }}</li>{% endif %}
 </ul>
+{% if output.creatives|length > 5 %}<p class="mt-2 text-xs text-mr-muted">…і ще {{ output.creatives|length - 5 }}</p>{% endif %}
+<a href="/projects/{{ project.id }}/creatives" class="mt-4 {{ ui.btn('secondary', 'sm') }}">{{ icon("image", "h-3.5 w-3.5") }}Відкрити креативи</a>

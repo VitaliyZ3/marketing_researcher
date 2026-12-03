@@ -1,45 +1,87 @@
+{% import "partials/ui.html" as ui %}
+{% from "partials/icons.html" import icon %}
 {% set status = run.status if run else None %}
-<article id="card-{{ step }}" class="step-card status-{{ status or 'none' }}">
-  <header class="card-head">
-    <div>
-      <strong>{{ title }}</strong>
-      <span class="badge badge-{{ status or 'none' }}">{{ STATUS_LABELS[status] }}</span>
-      {% if deps %}<small class="muted">← {{ deps|join(', ') }}</small>{% endif %}
-    </div>
-    <div class="actions">
-      {% if history|length > 1 %}
-      <select hx-get="/projects/{{ project.id }}/steps/{{ step }}/card" name="run_id" hx-target="#card-{{ step }}" hx-swap="outerHTML" aria-label="Історія запусків">
+{% set latest_status = latest.status if latest else None %}
+{%- macro when(r) -%}{% set d = (r.finished_at or r.started_at)|dt %}{{ " від " ~ d if d else "" }}{%- endmacro -%}
+{%- macro tech(with_log=False) -%}
+  {% call ui.tech_details() %}
+    {% if with_log %}<ul class="log" sse-swap="log" hx-swap="beforeend"></ul>{% endif %}
+    {% if deps %}<p class="text-mr-muted">Використовує результати: {{ deps|join(", ") }}.</p>{% endif %}
+    {% if history %}
+    <label class="flex flex-wrap items-center gap-2 text-mr-muted">Історія запусків
+      <select hx-get="/projects/{{ project.id }}/steps/{{ step }}/card" name="run_id" hx-target="#card-{{ step }}" hx-swap="outerHTML"
+              class="w-auto max-w-full py-1 text-xs {{ ui.input() }}">
         {% for r in history %}
         <option value="{{ r.id }}" {% if run and r.id == run.id %}selected{% endif %}>#{{ r.id }} · {{ (r.finished_at or r.started_at)|dt }} · {{ STATUS_LABELS[r.status] }}</option>
         {% endfor %}
       </select>
-      {% endif %}
-      <button class="{{ 'secondary' if latest else '' }}" hx-post="/projects/{{ project.id }}/steps/{{ step }}/run"
-              hx-target="#card-{{ step }}" hx-swap="outerHTML" {% if busy %}disabled{% endif %}>
-        {{ "Перезапустити" if latest else "Запустити" }}
-      </button>
+    </label>
+    {% endif %}
+  {% endcall %}
+{%- endmacro -%}
+{%- macro result(out, open=True, summary="Результат") -%}
+  <details class="group/res mt-4" {% if open %}open{% endif %}>
+    <summary class="mb-3 inline-flex cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-mr-muted hover:text-mr-ink [&::-webkit-details-marker]:hidden">
+      {{ summary }}{{ icon("chevron-down", "h-4 w-4 transition-transform group-open/res:rotate-180") }}
+    </summary>
+    <div class="result text-sm leading-relaxed">
+      {% with output=out %}{% include "partials/result_" ~ step ~ ".html" %}{% endwith %}
     </div>
+  </details>
+{%- endmacro -%}
+<article id="card-{{ step }}" class="step-card status-{{ status or 'none' }} {{ ui.card('p-5 sm:p-6') }}">
+  <header class="flex flex-wrap items-start justify-between gap-4">
+    <div class="flex min-w-0 flex-1 basis-64 items-start gap-3">
+      <span class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full {{ ui.status_tone(latest_status) }}">{{ ui.status_icon(latest_status, "h-4 w-4") }}</span>
+      <div class="min-w-0">
+        <div class="flex flex-wrap items-center gap-2">
+          <h3 class="text-base font-semibold">{{ title }}</h3>
+          {{ ui.status_badge(status) }}
+        </div>
+        <p class="mt-0.5 text-sm text-mr-muted">{{ STEP_BLURBS[step] }}</p>
+      </div>
+    </div>
+    <button class="{{ ui.btn('secondary' if latest_status in ('done', None) and latest else 'primary', 'sm') }}"
+            hx-post="/projects/{{ project.id }}/steps/{{ step }}/run" hx-target="#card-{{ step }}" hx-swap="outerHTML"
+            {% if busy %}disabled{% endif %}>
+      {% if not latest %}{{ icon("play", "h-3.5 w-3.5") }}Запустити
+      {% elif latest_status == "failed" %}{{ icon("refresh", "h-3.5 w-3.5") }}Спробувати ще раз
+      {% elif latest_status == "stale" %}{{ icon("refresh", "h-3.5 w-3.5") }}Оновити
+      {% else %}{{ icon("refresh", "h-3.5 w-3.5") }}Перезапустити{% endif %}
+    </button>
   </header>
 
   {% if not is_latest %}
-  <p class="muted"><small>Переглядаєте попередній запуск #{{ run.id }}.</small></p>
+  <div class="mt-4">
+    {% call ui.notice("info", "Ви переглядаєте попередню версію" ~ when(run)) %}
+      <a href="#card-{{ step }}" hx-get="/projects/{{ project.id }}/steps/{{ step }}/card" hx-target="#card-{{ step }}" hx-swap="outerHTML"
+         class="inline-flex items-center gap-1 font-medium text-mr-accent hover:underline">{{ icon("arrow-left", "h-3.5 w-3.5") }}До актуальної</a>
+    {% endcall %}
+  </div>
   {% endif %}
 
   {% if run and status in ("pending", "running") %}
-  <div hx-ext="sse" sse-connect="/runs/{{ run.id }}/events" sse-close="done">
-    <p aria-busy="true">{{ "Очікує завершення попередніх кроків…" if status == "pending" else "Агент працює…" }}</p>
-    <ul class="log" sse-swap="log" hx-swap="beforeend"></ul>
+  <div hx-ext="sse" sse-connect="/runs/{{ run.id }}/events" sse-close="done" class="mt-4 space-y-4">
+    <p class="flex items-center gap-2 text-sm font-medium text-mr-running">
+      {{ icon("loader" if status == "running" else "clock", "h-4 w-4" ~ (" mr-spin" if status == "running" else "")) }}
+      <span class="{{ 'mr-pulse' if status == 'running' else '' }}">{{ "Чекаю, поки завершаться попередні кроки…" if status == "pending" else "Працюю над цим кроком. Зазвичай це кілька хвилин." }}</span>
+    </p>
+    {% if fallback_output %}{{ result(fallback_output, False, "Попередній результат" ~ when(fallback_run)) }}{% endif %}
+    {{ tech(with_log=True) }}
     <div hx-get="/projects/{{ project.id }}/steps/{{ step }}/card" hx-trigger="sse:done" hx-target="#card-{{ step }}" hx-swap="outerHTML"></div>
   </div>
-  {% elif status == "failed" %}
-  <p class="notice-error">❌ {{ run.error }}</p>
-  {% elif output %}
-    {% if status == "stale" %}<p class="notice-stale">⚠️ Результат застарів: попередні кроки змінено. Перезапустіть крок, щоб оновити.</p>{% endif %}
-    <details {% if status == "done" and is_latest %}open{% endif %}>
-      <summary>Результат</summary>
-      {% include "partials/result_" ~ step ~ ".html" %}
-    </details>
-  {% elif not run %}
-  <p class="muted">Крок ще не запускався.</p>
+  {% else %}
+  <div class="mt-4 space-y-4">
+    {% if status == "failed" %}
+      {% call ui.notice("failed", "Не вдалося виконати крок") %}<p>{{ run.error }}</p>{% endcall %}
+      {% if fallback_output %}{{ result(fallback_output, True, "Останній вдалий результат" ~ when(fallback_run)) }}{% endif %}
+    {% elif output %}
+      {% if status == "stale" %}{{ ui.notice("stale", "Бриф або попередні кроки змінились — результат може бути неактуальним") }}{% endif %}
+      {{ result(output) }}
+    {% elif not run %}
+      <p class="text-sm text-mr-muted">Ще не запускали.{% if deps %} Спершу потрібні результати: {{ deps|join(", ") }}.{% endif %}</p>
+    {% endif %}
+    {{ tech() }}
+  </div>
   {% endif %}
 </article>

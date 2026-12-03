@@ -1,66 +1,104 @@
-<section id="brief-panel">
+{% import "partials/ui.html" as ui %}
+{% from "partials/icons.html" import icon %}
+{%- macro field(name, title, value, hint=None, rows=None, required=False) -%}
+<div>
+  <label for="f-{{ name }}" class="{{ ui.label() }}">{{ title }}{% if hint %} <span class="font-normal text-mr-muted">· {{ hint }}</span>{% endif %}</label>
+  {% if rows %}
+  <textarea id="f-{{ name }}" name="{{ name }}" rows="{{ rows }}" class="{{ ui.input() }}">{{ value }}</textarea>
+  {% else %}
+  <input id="f-{{ name }}" name="{{ name }}" value="{{ value }}" class="{{ ui.input() }}" {% if required %}required{% endif %}>
+  {% endif %}
+</div>
+{%- endmacro -%}
+{%- macro section(title, text) -%}
+<fieldset class="{{ ui.card('p-5 sm:p-6') }}">
+  <legend class="sr-only">{{ title }}</legend>
+  <h2 class="font-semibold">{{ title }}</h2>
+  <p class="mb-4 mt-0.5 text-sm text-mr-muted">{{ text }}</p>
+  <div class="grid gap-4 sm:grid-cols-2">{{ caller() }}</div>
+</fieldset>
+{%- endmacro -%}
+<section id="brief-panel" class="space-y-6">
 {% if state == "running" %}
-  <article hx-ext="sse" sse-connect="/runs/{{ run.id }}/events" sse-close="done">
-    <header><span aria-busy="true">Claude аналізує опис бізнесу…</span></header>
-    <ul class="log" sse-swap="log" hx-swap="beforeend"></ul>
+  <div class="{{ ui.card('p-6 sm:p-8') }}" hx-ext="sse" sse-connect="/runs/{{ run.id }}/events" sse-close="done">
+    <div class="flex items-start gap-4">
+      <span class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-mr-running-soft text-mr-running">{{ icon("loader", "h-5 w-5 mr-spin") }}</span>
+      <div class="min-w-0 flex-1">
+        <p class="font-semibold">Читаю ваш опис і складаю бриф…</p>
+        <p class="mt-0.5 text-sm text-mr-muted">Зазвичай це 1–2 хвилини. Сторінку можна не оновлювати — все з'явиться саме.</p>
+        {% call ui.tech_details(extra="mt-4") %}
+          <ul class="log" sse-swap="log" hx-swap="beforeend"></ul>
+        {% endcall %}
+      </div>
+    </div>
     <div hx-get="/projects/{{ project.id }}/brief/panel" hx-trigger="sse:done" hx-target="#brief-panel" hx-swap="outerHTML"></div>
-  </article>
+  </div>
 
 {% elif state == "failed" %}
-  <article class="notice-error">
-    <p><strong>Не вдалося проаналізувати бриф.</strong></p>
+  {% call ui.notice("failed", "Не вдалося скласти бриф") %}
     <p>{{ run.error if run else "Аналіз брифу ще не запускався." }}</p>
-  </article>
+    <p class="mt-1">Спробуйте ще раз — за потреби доповніть опис нижче.</p>
+  {% endcall %}
   {% include "partials/brief_regenerate.html" %}
 
 {% elif state == "questions" %}
-  <article>
-    <header><strong>Уточнювальні питання</strong> <small>(один раунд; можна пропустити)</small></header>
-    <form method="post" action="/projects/{{ project.id }}/brief/answers">
+  <form method="post" action="/projects/{{ project.id }}/brief/answers" class="{{ ui.card('p-5 sm:p-6') }}">
+    <h2 class="text-lg font-semibold">Кілька уточнень, щоб бриф був точнішим</h2>
+    <p class="mt-1 text-sm text-mr-muted">Дайте відповідь на ті питання, де маєте що сказати. Решту можна залишити порожніми.</p>
+    <ol class="mt-5 space-y-4">
       {% for q in questions %}
-      <label>{{ q }}
-        <input type="hidden" name="question" value="{{ q }}">
-        <textarea name="answer" rows="2"></textarea>
-      </label>
+      <li class="rounded-xl border border-mr-line bg-mr-sunken/60 p-4">
+        <label class="flex items-start gap-3">
+          <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-mr-accent-soft text-xs font-semibold text-mr-accent">{{ loop.index }}</span>
+          <span class="min-w-0 flex-1">
+            <span class="block text-sm font-medium">{{ q }}</span>
+            <input type="hidden" name="question" value="{{ q }}">
+            <textarea name="answer" rows="2" class="mt-2 {{ ui.input() }}" placeholder="Ваша відповідь"></textarea>
+          </span>
+        </label>
+      </li>
       {% endfor %}
-      <div class="grid">
-        <button type="submit">Відповісти й уточнити бриф</button>
-        <a href="/projects/{{ project.id }}/brief?skip=true" role="button" class="secondary outline">Пропустити</a>
-      </div>
-    </form>
-  </article>
+    </ol>
+    <div class="mt-6 flex flex-wrap gap-3">
+      <button type="submit" class="{{ ui.btn('primary') }}">Відповісти{{ icon("arrow-right") }}</button>
+      <a href="/projects/{{ project.id }}/brief?skip=true" class="{{ ui.btn('ghost') }}">Пропустити й перейти до брифу</a>
+    </div>
+  </form>
 
 {% else %}
   {% if state == "confirm" %}
-  <p>Перевірте бриф, за потреби відредагуйте поля й підтвердьте.</p>
+    {% call ui.notice("info", "Перевірте бриф") %}Ми заповнили поля з вашого опису. Виправте те, що неточно, і підтвердьте — далі почнемо дослідження.{% endcall %}
   {% else %}
-  <p>Бриф підтверджено. Зміни в брифі позначать результати кроків як застарілі.</p>
+    {% call ui.notice("done", "Бриф підтверджено") %}Якщо щось зміниться, відредагуйте поля. Після збереження результати кроків буде позначено як «Варто оновити».{% endcall %}
   {% endif %}
-  {% if error %}<article class="notice-error"><pre>{{ error }}</pre></article>{% endif %}
-  <form method="post" action="/projects/{{ project.id }}/brief">
-    <div class="grid">
-      <label>Продукт / послуга <input name="product" value="{{ brief.product }}" required></label>
-      <label>Ніша <input name="niche" value="{{ brief.niche }}" required></label>
+  {% if error %}
+    {% call ui.notice("failed", "Деякі поля заповнено некоректно") %}<pre class="mt-1 whitespace-pre-wrap text-xs">{{ error }}</pre>{% endcall %}
+  {% endif %}
+  <form method="post" action="/projects/{{ project.id }}/brief" class="space-y-6">
+    {% call section("Продукт", "Що ви пропонуєте і чим відрізняєтесь.") %}
+      {{ field("product", "Продукт або послуга", brief.product, required=True) }}
+      {{ field("niche", "Ніша", brief.niche, required=True) }}
+      <div class="sm:col-span-2">{{ field("usp", "Чим ви кращі за інших", brief.usp, "унікальна пропозиція", rows=2) }}</div>
+      {{ field("budget", "Бюджет", brief.budget or "", "якщо відомий") }}
+    {% endcall %}
+    {% call section("Ринок", "Де ви працюєте і з ким конкуруєте.") %}
+      {{ field("geo", "Географія", brief.geo) }}
+      {{ field("content_language", "Мова контенту", brief.content_language) }}
+      {{ field("competitors", "Конкуренти", brief.competitors|join('\n'), "по одному в рядку", rows=4) }}
+      {{ field("channels", "Канали", brief.channels|join('\n'), "по одному в рядку", rows=4) }}
+    {% endcall %}
+    {% call section("Аудиторія й цілі", "Кого ви бачите своїми клієнтами і чого хочете досягти.") %}
+      {{ field("audience_hypotheses", "Хто ваші клієнти", brief.audience_hypotheses|join('\n'), "по одному припущенню в рядку", rows=4) }}
+      {{ field("goals", "Цілі", brief.goals|join('\n'), "по одній в рядку", rows=4) }}
+    {% endcall %}
+    {% call section("Бренд", "Як виглядає ваш бренд — це потрібно для креативів.") %}
+      {{ field("brand_colors", "Кольори бренду", brief.brand_colors|join('\n'), "HEX або назви, по одному в рядку", rows=3) }}
+      {{ field("visual_style", "Візуальний стиль", brief.visual_style, rows=3) }}
+    {% endcall %}
+    <div class="flex flex-wrap items-center gap-3">
+      <button type="submit" class="{{ ui.btn('primary') }}">{{ icon("check") }}{{ "Підтвердити бриф" if state == "confirm" else "Зберегти зміни" }}</button>
+      {% if project.brief_json %}<a href="/projects/{{ project.id }}" class="{{ ui.btn('ghost') }}">Повернутися до проєкту</a>{% endif %}
     </div>
-    <div class="grid">
-      <label>Гео <input name="geo" value="{{ brief.geo }}"></label>
-      <label>Мова контенту <input name="content_language" value="{{ brief.content_language }}"></label>
-      <label>Бюджет <input name="budget" value="{{ brief.budget or '' }}"></label>
-    </div>
-    <label>УТП <textarea name="usp" rows="2">{{ brief.usp }}</textarea></label>
-    <div class="grid">
-      <label>Конкуренти <small>(по одному в рядку)</small><textarea name="competitors" rows="4">{{ brief.competitors|join('\n') }}</textarea></label>
-      <label>Канали <small>(по одному в рядку)</small><textarea name="channels" rows="4">{{ brief.channels|join('\n') }}</textarea></label>
-    </div>
-    <div class="grid">
-      <label>Гіпотези про ЦА <small>(по одній в рядку)</small><textarea name="audience_hypotheses" rows="4">{{ brief.audience_hypotheses|join('\n') }}</textarea></label>
-      <label>Цілі <small>(по одній в рядку)</small><textarea name="goals" rows="4">{{ brief.goals|join('\n') }}</textarea></label>
-    </div>
-    <div class="grid">
-      <label>Кольори бренду <small>(HEX або назви, по одному в рядку)</small><textarea name="brand_colors" rows="3">{{ brief.brand_colors|join('\n') }}</textarea></label>
-      <label>Візуальний стиль <textarea name="visual_style" rows="3">{{ brief.visual_style }}</textarea></label>
-    </div>
-    <button type="submit">{{ "Підтвердити бриф" if state == "confirm" else "Зберегти зміни" }}</button>
   </form>
   {% include "partials/brief_regenerate.html" %}
 {% endif %}

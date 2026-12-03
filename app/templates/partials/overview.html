@@ -1,0 +1,65 @@
+{% import "partials/ui.html" as ui %}
+{% from "partials/icons.html" import icon %}
+{#- Огляд прогресу: степер і «Що далі». Оновлюється вибіркою #overview зі сторінки проєкту після змін карток. -#}
+{% set done_count = cards|selectattr("latest")|map(attribute="latest.status")|select("equalto", "done")|list|length %}
+<section id="overview" class="mb-8 grid gap-4 lg:grid-cols-3"
+         hx-get="/projects/{{ project.id }}" hx-select="#overview" hx-target="this" hx-swap="outerHTML"
+         hx-trigger="cardsChanged from:body" hx-disinherit="*">
+  <div class="lg:col-span-2 {{ ui.card('p-5') }}">
+    <div class="mb-4 flex items-center justify-between gap-3">
+      <h2 class="text-sm font-semibold">Прогрес</h2>
+      <span class="text-xs text-mr-muted">{{ done_count }} з {{ cards|length }} кроків готово</span>
+    </div>
+    <ol class="stepper flex flex-col gap-2 sm:flex-row sm:gap-0">
+      {% for c in cards %}
+      {% set st = c.latest.status if c.latest else None %}
+      <li class="flex min-w-0 flex-1 items-center sm:flex-col sm:items-stretch">
+        <a href="#card-{{ c.step }}" class="group flex min-w-0 flex-1 items-center gap-3 rounded-xl p-2 hover:bg-mr-sunken sm:flex-col sm:items-center sm:text-center">
+          <span class="relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full {{ ui.status_tone(st) }}">{{ ui.status_icon(st, "h-4 w-4") }}</span>
+          <span class="min-w-0 sm:w-full sm:px-1">
+            <span class="block text-sm font-medium leading-tight break-words group-hover:text-mr-accent sm:mt-1">{{ c.title }}</span>
+            <span class="block text-xs text-mr-muted">{{ STATUS_LABELS[st] }}</span>
+          </span>
+        </a>
+      </li>
+      {% endfor %}
+    </ol>
+  </div>
+
+  {% set na = next_action %}
+  <div class="next-action flex flex-col justify-between rounded-2xl border border-mr-accent/25 bg-mr-accent-soft p-5">
+    <div>
+      <h2 class="text-sm font-semibold text-mr-accent">Що далі</h2>
+      {% if na.kind == "busy" %}
+        <p class="mt-2 flex items-center gap-2 font-medium">{{ icon("loader", "h-4 w-4 mr-spin text-mr-running") }}{{ na.label }}</p>
+        <p class="mt-1 text-sm text-mr-muted">Можна закрити сторінку — робота продовжиться, поки працює сервер.</p>
+      {% elif na.kind == "all_done" %}
+        <p class="mt-2 font-medium">{{ na.label }}</p>
+      {% elif na.kind == "refresh_stale" %}
+        <p class="mt-2 font-medium">Бриф або попередні кроки змінились.</p>
+        <p class="mt-1 text-sm text-mr-muted">Оновіть результати, щоб стратегія й план відповідали актуальним даним.</p>
+      {% elif na.kind == "run_step" %}
+        <p class="mt-2 font-medium">Наступний крок — «{{ cards|selectattr("step", "equalto", na.step)|map(attribute="title")|first }}».</p>
+        <p class="mt-1 text-sm text-mr-muted">{{ STEP_BLURBS[na.step] }}</p>
+      {% else %}
+        <p class="mt-2 font-medium">Бриф готовий — можна починати дослідження.</p>
+        <p class="mt-1 text-sm text-mr-muted">Усі кроки виконаються по черзі. Це займе 10–20 хвилин.</p>
+      {% endif %}
+    </div>
+    <div class="mt-4 flex flex-wrap gap-2">
+      {% if na.kind == "busy" %}
+        <a href="#card-{{ na.step }}" class="{{ ui.btn('secondary', 'sm') }}">Дивитися хід роботи{{ icon("arrow-right", "h-3.5 w-3.5") }}</a>
+      {% elif na.kind == "all_done" %}
+        <a href="/projects/{{ project.id }}/creatives" class="{{ ui.btn('primary', 'sm') }}">{{ icon("image", "h-3.5 w-3.5") }}Креативи</a>
+        <a href="/projects/{{ project.id }}/export.md" class="{{ ui.btn('secondary', 'sm') }}">{{ icon("download", "h-3.5 w-3.5") }}Звіт</a>
+      {% elif na.kind == "run_step" %}
+        <button class="{{ ui.btn('primary', 'sm') }}" hx-post="/projects/{{ project.id }}/steps/{{ na.step }}/run"
+                hx-target="#card-{{ na.step }}" hx-swap="outerHTML" {% if any_busy %}disabled{% endif %}>{{ icon("play", "h-3.5 w-3.5") }}{{ na.label }}</button>
+      {% else %}
+        <button class="{{ ui.btn('primary', 'sm') }}" hx-post="/projects/{{ project.id }}/run-all" hx-target="#steps" hx-swap="outerHTML"
+                hx-confirm="Запустити всі кроки по черзі? Це використовує ліміт вашої підписки Claude."
+                {% if any_busy %}disabled{% endif %}>{{ icon("refresh" if na.kind == "refresh_stale" else "play", "h-3.5 w-3.5") }}{{ na.label }}</button>
+      {% endif %}
+    </div>
+  </div>
+</section>

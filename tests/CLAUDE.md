@@ -12,8 +12,9 @@
 | `test_schemas.py` | Кожна фікстура проходить валідацію `output_schema` свого кроку; JSON Schema генерується; дефолти `Brief` (`geo`, `content_language`); обрізання питань до 5; `Literal`-поля відхиляють невідомі значення. |
 | `test_pipeline.py` | `downstream_steps` (транзитивність), `build_input` (потрібен підтверджений бриф і результати залежностей, береться останній `done`/`stale`, `content_plan` не бере `trends`), `mark_downstream_stale` (лише `done → stale`), `postprocess` брифу й креативів. |
 | `test_claude_agent.py` | `extract_json`, ізоляція в `_build_options` (лише дозволені інструменти, `setting_sources=[]`, `strict_mcp_config`, токен в env), `scrub_conflicting_env`, `_friendly_error`, відсутній токен, структурований вихід, текстовий фолбек + один повтор, відмова після двох спроб з накопиченими `usages`. Тут `_query_once` підміняють локально. |
-| `test_runner.py` | `execute_run` (успіх, `input_json`, застарівання залежних, `UsageLog`, SSE-події), створення `Creative`, невдача з логуванням витрат, відсутня залежність без виклику Claude, `start_all` послідовно й зі скасуванням решти після помилки, `subscribe` для завершеного запуску. |
-| `test_routes.py` | HTTP-рівень через `TestClient(app)` з підміненим `runner.start_step`: створення проєкту, повний флоу брифу (питання → відповіді → підтвердження), застарівання після редагування брифу, рендер результатів, запуск кроку, 404, редагування креативу, експорт, SSE завершеного запуску. |
+| `test_runner.py` | `execute_run` (успіх, `input_json`, застарівання залежних, `UsageLog`, SSE-події), створення `Creative`, невдача з логуванням витрат, відсутня залежність без виклику Claude, `start_all` послідовно й зі скасуванням решти після помилки, `subscribe` для завершеного запуску, `publish_log` (людська мітка події, напр. «Шукаю», і HTML-екранування тексту). |
+| `test_routes.py` | HTTP-рівень через `TestClient(app)` з підміненим `runner.start_step`: створення проєкту, повний флоу брифу (питання → відповіді → підтвердження), застарівання після редагування брифу, рендер результатів, запуск кроку, 404, редагування креативу, експорт, SSE завершеного запуску, прогрес і порожній стан на головній, огляд проєкту (stepper, «Що далі», «Технічні деталі», Tailwind CDN без Pico), рендер усіх сторінок для порожнього й повного проєкту, картка впалого кроку з останнім вдалим результатом і «Спробувати ще раз». |
+| `test_ui.py` | Відсутність емодзі в шаблонах, `app/static/*`, `app/services/runner.py` і `app/routes/creatives.py`; `STEP_BLURBS` покриває `PIPELINE_ORDER`; `next_action(steps_context(...)["cards"])`: `run_all`, `run_step` (наступний або впалий крок), `refresh_stale` має пріоритет над незапущеним, `all_done`, `busy` для `running`/`pending`. |
 | `test_export.py` | `build_markdown`: усі розділи, екранування `|`, відредаговані промпти, позначка «застаріло», порожній бриф. |
 | `fixtures/<step>.json` | Еталонні виходи кроків (`brief`, `trends`, `audience`, `strategy`, `content_plan`, `creatives`). Узгоджені між собою: `ref`-и плану (`D1-1`, `D3-1`) збігаються з `plan_item_ref` креативів, імена персон — з планом. |
 
@@ -30,17 +31,18 @@
 
 ## Залежності
 
-- Імпортують `app.config`, `app.db`, `app.models`, `app.pipeline`, `app.services.{claude_agent,runner}`, `app.routes.export`, `app.main`, `app.schemas`.
+- Імпортують `app.config`, `app.db`, `app.models`, `app.pipeline`, `app.services.{claude_agent,runner}`, `app.routes` (`STEP_BLURBS`), `app.routes.steps` (`next_action`, `steps_context`), `app.routes.export`, `app.main`, `app.schemas`.
 - Точки підміни в `app/`, на які спираються тести: `get_settings` у перелічених модулях, `db.set_engine`, `claude_agent._query_once`, `Step.run`, `runner.start_step`, `runner._tasks` (тести чекають `asyncio.gather(*runner._tasks)`). Перейменування будь-якої з них ламає тести.
 
 ## Контракти написання тестів
 
 1. **Ніякої мережі.** Не знімай `no_network`. Для логіки кроків використовуй `mock_step_run`, для `claude_agent` — локальний monkeypatch `_query_once` з `(raw, CallUsage)`.
 2. **Новий модуль з `get_settings`** → додай його в список у фікстурі `settings`, інакше тест прочитає справжній `.env`/`./data`.
-3. **Новий крок** → `fixtures/<step>.json`, валідний за схемою (його автоматично перевірять параметризовані тести за `STEPS`). Тримай посилання між фікстурами узгодженими.
+3. **Новий крок** → `fixtures/<step>.json`, валідний за схемою (його автоматично перевірять параметризовані тести за `STEPS`), і запис у `STEP_BLURBS` (`test_ui.py` звіряє його з `PIPELINE_ORDER`). Тримай посилання між фікстурами узгодженими.
 4. **Зміна схеми** → онови відповідну фікстуру, а також перевір `test_routes.py::test_project_page_renders_all_results` і `test_export.py`, які шукають конкретні рядки з фікстур.
 5. **Дані в БД** — через `add_run`/фікстуру `project`, а не ручні SQL. Після дій роутів або раннера викликай `session.expire_all()` перед перевіркою.
 6. **Асинхронні тести** — просто `async def`. Фонові задачі дочікуй через `asyncio.gather(*runner._tasks)`.
 7. **Роути** тестуй через фікстуру `client` у `test_routes.py` (вона підміняє `runner.start_step`, а запущене пише в `client.started`).
 8. **Рядки в перевірках** — українські, як у UI й повідомленнях застосунку.
-9. Запуск: `pytest` або `pytest tests/test_runner.py::test_name -v`.
+9. **Без емодзі в UI.** `test_ui.py::test_no_emoji_in_ui` сканує шаблони, `app/static/*`, `app/services/runner.py` і `app/routes/creatives.py`.
+10. Запуск: `pytest` або `pytest tests/test_runner.py::test_name -v`.

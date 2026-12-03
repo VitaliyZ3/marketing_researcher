@@ -8,7 +8,7 @@ from sse_starlette.sse import EventSourceResponse
 from app.db import get_session
 from app.models import Project, StepRun
 from app.pipeline import STEPS
-from app.pipeline.base import DEPENDENCIES, PIPELINE_ORDER
+from app.pipeline.base import DEPENDENCIES, PIPELINE_ORDER, USABLE_STATUSES
 from app.routes import get_project_or_404, templates
 from app.services import runner
 from app.services.usage import project_usage
@@ -26,6 +26,10 @@ def card_context(session: Session, project: Project, step: str, run_id: int | No
     ).all()
     latest = history[0] if history else None
     run = next((r for r in history if r.id == run_id), latest) if run_id else latest
+    # Поки актуальний запуск працює або впав — показуємо останній придатний результат.
+    fallback = None
+    if run is latest and latest and latest.status not in USABLE_STATUSES:
+        fallback = next((r for r in history if r.status in USABLE_STATUSES and r.output_json), None)
     return {
         "project": project,
         "step": step,
@@ -37,12 +41,44 @@ def card_context(session: Session, project: Project, step: str, run_id: int | No
         "output": json.loads(run.output_json) if run and run.output_json else None,
         "history": history,
         "busy": bool(latest and latest.status in ACTIVE),
+        "fallback_run": fallback,
+        "fallback_output": json.loads(fallback.output_json) if fallback else None,
     }
+
+
+def next_action(cards: list[dict]) -> dict:
+    """Одна рекомендація для блоку «Що далі» за станом карток кроків.
+
+    Пріоритет: щось виконується → нічого не запускали → є застарілі (оновити все, бо незапущені
+    кроки після них взяли б застарілий вхід) → перший незапущений або невдалий крок, чиї залежності
+    готові → усе готово. Якщо жоден крок не можна запустити окремо — «Запустити все».
+    Повертає {"kind": busy|run_all|refresh_stale|run_step|all_done, "step": назва | None, "label": текст}.
+    """
+    by_step = {c["step"]: c for c in cards}
+    status = {c["step"]: (c["latest"].status if c["latest"] else None) for c in cards}
+
+    busy = next((c for c in cards if status[c["step"]] == "running"), None) or next(
+        (c for c in cards if c["busy"]), None
+    )
+    if busy:
+        return {"kind": "busy", "step": busy["step"], "label": f"Працюю над кроком «{busy['title']}»…"}
+    if all(v is None for v in status.values()):
+        return {"kind": "run_all", "step": None, "label": "Запустити все"}
+    if any(v == "stale" for v in status.values()):
+        return {"kind": "refresh_stale", "step": None, "label": "Оновити застарілі кроки"}
+    for step, st in status.items():
+        if st in (None, "failed"):
+            deps = [d for d in DEPENDENCIES[step] if d != "brief"]
+            if all(status.get(d) in USABLE_STATUSES for d in deps):
+                return {"kind": "run_step", "step": step, "label": f"Запустити: {by_step[step]['title']}"}
+    if all(v == "done" for v in status.values()):
+        return {"kind": "all_done", "step": None, "label": "Усе готово — перегляньте креативи або завантажте звіт"}
+    return {"kind": "run_all", "step": None, "label": "Запустити все"}
 
 
 def steps_context(session: Session, project: Project) -> dict:
     cards = [card_context(session, project, s) for s in PIPELINE_ORDER]
-    return {"cards": cards, "any_busy": any(c["busy"] for c in cards)}
+    return {"cards": cards, "any_busy": any(c["busy"] for c in cards), "next_action": next_action(cards)}
 
 
 def _check_step(step: str) -> None:

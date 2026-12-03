@@ -1,33 +1,31 @@
 {% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% import "partials/ui.html" as ui %}
 {% block title %}{{ project.name }} · MarketingResearcher{% endblock %}
 {% block content %}
-<nav aria-label="breadcrumb">
-  <ul><li><a href="/">Проєкти</a></li><li>{{ project.name }}</li></ul>
-</nav>
-<div class="page-head">
-  <h1>{{ project.name }}</h1>
-  <div class="actions">
-    <a href="/projects/{{ project.id }}/creatives" role="button" class="outline">Креативи</a>
-    <a href="/projects/{{ project.id }}/export.md" role="button" class="outline">Експорт MD</a>
-  </div>
+{% call ui.page_head(project.name, None, [("Проєкти", "/"), (project.name, None)]) %}
+  <a href="/projects/{{ project.id }}/creatives" class="{{ ui.btn('secondary') }}">{{ icon("image") }}Промпти креативів</a>
+  <a href="/projects/{{ project.id }}/export.md" class="{{ ui.btn('secondary') }}">{{ icon("download") }}Завантажити звіт (.md)</a>
+{% endcall %}
+
+<div class="-mt-4 mb-6 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-mr-muted">
+  <span class="font-medium text-mr-ink">{{ brief.product }}</span>
+  <span aria-hidden="true">·</span><span>{{ brief.niche }}</span>
+  <span aria-hidden="true">·</span><span>{{ brief.geo }}</span>
+  {% if brief.brand_colors %}
+  <span aria-hidden="true">·</span>
+  <span class="inline-flex items-center gap-1">{% for c in brief.brand_colors[:6] %}<span class="swatch" style="--c: {{ c }}" title="{{ c }}"></span>{% endfor %}</span>
+  {% endif %}
+  <a href="/projects/{{ project.id }}/brief" class="inline-flex items-center gap-1 text-mr-accent hover:underline">{{ icon("edit", "h-3.5 w-3.5") }}Редагувати бриф</a>
 </div>
 
-<article>
-  <header class="card-head">
-    <strong>Бриф</strong>
-    <a href="/projects/{{ project.id }}/brief">Редагувати</a>
-  </header>
-  <div class="brief-summary">
-    <p><strong>{{ brief.product }}</strong> · {{ brief.niche }} · {{ brief.geo }} · мова: {{ brief.content_language }}</p>
-    {% if brief.usp %}<p><small>УТП: {{ brief.usp }}</small></p>{% endif %}
-    {% if brief.goals %}<p><small>Цілі: {{ brief.goals|join('; ') }}</small></p>{% endif %}
-    {% if brief.brand_colors %}<p><small>Кольори:
-      {% for c in brief.brand_colors %}<span class="swatch" style="--c: {{ c }}"></span>{{ c }}{% if not loop.last %}, {% endif %}{% endfor %}
-    </small></p>{% endif %}
-  </div>
-</article>
-
-{% include "partials/usage.html" %}
+{% include "partials/overview.html" %}
 
 {% include "partials/steps.html" %}
+
+<div class="mt-10 {{ ui.card('p-5') }}">
+  {% call ui.tech_details("Технічні деталі проєкту") %}
+    {% include "partials/usage.html" %}
+  {% endcall %}
+</div>
 {% endblock %}

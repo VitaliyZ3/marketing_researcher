@@ -7,7 +7,7 @@ from sqlmodel import Session, col, select
 
 from app.db import get_session
 from app.models import Project, utcnow
-from app.pipeline.base import latest_run, mark_downstream_stale
+from app.pipeline.base import PIPELINE_ORDER, latest_run, mark_downstream_stale
 from app.routes import get_project_or_404, templates
 from app.routes.steps import steps_context
 from app.schemas import Brief, BriefDraft
@@ -22,7 +22,17 @@ LIST_FIELDS = ("competitors", "channels", "audience_hypotheses", "goals", "brand
 @router.get("/", response_class=HTMLResponse)
 def index(request: Request, session: Session = Depends(get_session)):
     projects = session.exec(select(Project).order_by(col(Project.updated_at).desc())).all()
-    return templates.TemplateResponse(request, "index.html", {"projects": projects})
+    items = []
+    for p in projects:
+        statuses = [(r.status if (r := latest_run(session, p.id, s)) else None) for s in PIPELINE_ORDER]
+        items.append({
+            "project": p,
+            "brief": json.loads(p.brief_json) if p.brief_json else None,
+            "done": statuses.count("done"),
+            "total": len(PIPELINE_ORDER),
+            "has_stale": "stale" in statuses,
+        })
+    return templates.TemplateResponse(request, "index.html", {"items": items})
 
 
 @router.get("/projects/new", response_class=HTMLResponse)

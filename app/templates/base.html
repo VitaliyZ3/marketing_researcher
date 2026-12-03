@@ -1,30 +1,77 @@
+{% from "partials/icons.html" import icon %}
+{% import "partials/ui.html" as ui %}
 <!doctype html>
 <html lang="uk">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}MarketingResearcher{% endblock %}</title>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2.0.6/css/pico.min.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="/static/app.css">
+  <script src="https://cdn.tailwindcss.com/3.4.16?plugins=forms"></script>
+  <script>
+    // Палітра mr-* посилається на CSS-змінні з app.css — темна тема тримається на токенах.
+    const mr = (name) => `rgb(var(--mr-${name}) / <alpha-value>)`;
+    tailwind.config = {
+      darkMode: "media",
+      theme: {
+        extend: {
+          fontFamily: { sans: ["Inter", "system-ui", "-apple-system", "Segoe UI", "Roboto", "sans-serif"] },
+          colors: {
+            mr: {
+              bg: mr("bg"), surface: mr("surface"), sunken: mr("sunken"), ink: mr("ink"), muted: mr("muted"),
+              line: mr("line"), accent: mr("accent"), "accent-ink": mr("accent-ink"), "accent-soft": mr("accent-soft"),
+              done: mr("done"), "done-soft": mr("done-soft"), running: mr("running"), "running-soft": mr("running-soft"),
+              failed: mr("failed"), "failed-soft": mr("failed-soft"), stale: mr("stale"), "stale-soft": mr("stale-soft"),
+            },
+          },
+        },
+      },
+    };
+  </script>
   <script src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js"></script>
   <script src="https://unpkg.com/htmx-ext-sse@2.2.2/sse.js"></script>
   <script src="/static/app.js" defer></script>
+  {% block head_extra %}{% endblock %}
 </head>
-<body>
-  <header class="container">
-    <nav>
-      <ul><li><a href="/" class="brand"><strong>📊 MarketingResearcher</strong></a></li></ul>
-      <ul><li><a href="/projects/new" role="button" class="outline">Новий проєкт</a></li></ul>
+<body class="min-h-screen flex flex-col bg-mr-bg text-mr-ink font-sans antialiased">
+  <header class="border-b border-mr-line bg-mr-surface/80 backdrop-blur sticky top-0 z-20">
+    <nav class="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
+      <a href="/" class="flex min-w-0 items-center gap-2 font-semibold tracking-tight text-mr-ink no-underline">
+        <span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-mr-accent text-mr-accent-ink">{{ icon("logo", "h-4 w-4") }}</span>
+        <span class="truncate">MarketingResearcher</span>
+      </a>
+      <div class="flex shrink-0 items-center gap-1 sm:gap-3">
+        <a href="/" class="hidden sm:inline text-sm text-mr-muted hover:text-mr-ink">Проєкти</a>
+        <a href="/projects/new" class="{{ ui.btn('primary', 'sm') }}" aria-label="Новий проєкт">{{ icon("plus", "h-4 w-4") }}<span class="hidden min-[420px]:inline">Новий проєкт</span></a>
+      </div>
     </nav>
-    {% if not has_token() %}
-    <article class="notice-error">
-      ⚠️ <strong>CLAUDE_CODE_OAUTH_TOKEN не задано.</strong> Виконайте <code>claude setup-token</code>,
-      додайте токен у файл <code>.env</code> і перезапустіть сервер — інакше кроки з Claude не працюватимуть.
-    </article>
-    {% endif %}
   </header>
-  <main class="container">
+
+  {% if not has_token() %}
+  <div class="max-w-6xl mx-auto w-full px-4 sm:px-6 mt-6">
+    {% call ui.notice("failed", "Щоб Claude міг працювати, потрібен токен доступу") %}
+      <ol class="mt-2 list-decimal pl-5 space-y-1">
+        <li>Виконайте в терміналі <code class="mr-code">claude setup-token</code>.</li>
+        <li>Додайте отриманий токен у файл <code class="mr-code">.env</code> як <code class="mr-code">CLAUDE_CODE_OAUTH_TOKEN=…</code>.</li>
+        <li>Перезапустіть сервер — і можна працювати.</li>
+      </ol>
+    {% endcall %}
+  </div>
+  {% endif %}
+
+  <main class="flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 py-8">
+    {% block page_header %}{% endblock %}
     {% block content %}{% endblock %}
   </main>
+
+  <footer class="border-t border-mr-line">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-5 text-xs text-mr-muted flex flex-wrap justify-between gap-2">
+      <span>MarketingResearcher — дослідження ринку й контент-план за один вечір.</span>
+      <span>Працює локально, дані зберігаються на вашому комп'ютері.</span>
+    </div>
+  </footer>
 </body>
 </html>

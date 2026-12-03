@@ -1,7 +1,13 @@
-<details>
-  <summary>Змінити опис бізнесу й проаналізувати бриф заново</summary>
-  <form method="post" action="/projects/{{ project.id }}/brief/regenerate">
-    <textarea name="raw_input" rows="8" required>{{ project.raw_input }}</textarea>
-    <button type="submit" class="secondary">Проаналізувати заново</button>
+{% import "partials/ui.html" as ui %}
+{% from "partials/icons.html" import icon %}
+<details class="group mt-6 {{ ui.card('p-5') }}">
+  <summary class="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
+    <span class="inline-flex items-center gap-2">{{ icon("edit") }}Переписати опис бізнесу</span>
+    {{ icon("chevron-down", "h-4 w-4 text-mr-muted transition-transform group-open:rotate-180") }}
+  </summary>
+  <form method="post" action="/projects/{{ project.id }}/brief/regenerate" class="mt-4 space-y-3">
+    <p class="text-sm text-mr-muted">Claude заново прочитає опис і складе новий бриф. Поточний бриф доведеться підтвердити ще раз.</p>
+    <textarea name="raw_input" rows="8" required class="{{ ui.input() }}">{{ project.raw_input }}</textarea>
+    <button type="submit" class="{{ ui.btn('secondary') }}">{{ icon("refresh") }}Скласти бриф заново</button>
   </form>
 </details>

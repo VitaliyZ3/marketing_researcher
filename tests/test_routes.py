@@ -87,7 +87,7 @@ def test_project_page_renders_all_results(client, session, project):
         add_run(session, project.id, step)
     page = client.get(f"/projects/{project.id}")
     assert page.status_code == 200
-    for text in ("Альтернативне молоко", "Андрій-ремоутер", "Позиціонування", "Як ми обсмажуємо зерно", "Промптів:"):
+    for text in ("Альтернативне молоко", "Андрій-ремоутер", "Позиціонування", "Як ми обсмажуємо зерно", "Підготовлено промптів:"):
         assert text in page.text
 
 
@@ -131,3 +131,44 @@ def test_events_for_finished_run(client, session, project):
     run = add_run(session, project.id, "trends")
     r = client.get(f"/runs/{run.id}/events")
     assert "event: done" in r.text
+
+
+def test_index_shows_progress_or_empty_state(client, session, project):
+    add_run(session, project.id, "trends")
+    add_run(session, project.id, "audience", status="stale")
+    page = client.get("/").text
+    assert "1 з 5 кроків готово" in page and "Є застарілі результати" in page
+    session.delete(session.get(Project, project.id))
+    session.commit()
+    assert "Створити перший проєкт" in client.get("/").text
+
+
+def test_project_page_has_overview_and_tech_details(client, session, project):
+    add_run(session, project.id, "trends")
+    page = client.get(f"/projects/{project.id}").text
+    assert 'id="overview"' in page and "stepper" in page and "next-action" in page
+    assert "Що далі" in page and "Запустити: Цільова аудиторія" in page
+    assert "Технічні деталі" in page and 'id="usage"' in page
+    assert "cdn.tailwindcss.com" in page and "pico" not in page.lower()
+
+
+def test_all_pages_render_for_empty_and_full_project(client, session, project):
+    empty = Project(name="Порожній", raw_input="x", brief_json=project.brief_json)
+    session.add(empty)
+    session.commit()
+    for step in ("trends", "audience", "strategy", "content_plan", "creatives"):
+        add_run(session, project.id, step)
+    for pid in (empty.id, project.id):
+        for url in ("/", "/projects/new", f"/projects/{pid}/brief", f"/projects/{pid}", f"/projects/{pid}/creatives"):
+            assert client.get(url).status_code == 200, url
+
+
+def test_failed_step_shows_last_usable_result(client, session, project):
+    add_run(session, project.id, "trends")
+    failed = add_run(session, project.id, "trends", status="failed")
+    failed.error = "Claude перевантажений."
+    session.add(failed)
+    session.commit()
+    card = client.get(f"/projects/{project.id}/steps/trends/card").text
+    assert "Claude перевантажений." in card and "Останній вдалий результат" in card
+    assert "Альтернативне молоко" in card and "Спробувати ще раз" in card

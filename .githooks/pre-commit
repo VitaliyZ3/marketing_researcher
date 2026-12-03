@@ -30,6 +30,8 @@ EXTRA_SCOPES = {
     "app/schemas.py": ["app/pipeline/CLAUDE.md"],
     "app/prompts/": ["app/pipeline/CLAUDE.md"],
 }
+# Файли, які не описуються документацією (задачі беклогу — не код).
+IGNORED_PREFIXES = ("backlog/",)
 
 PROMPT = """Ти підтримуєш документацію для Claude Code у репозиторії MarketingResearcher.
 Нижче — поточний вміст документа `{doc}` і staged git diff файлів, які він описує.
@@ -131,7 +133,7 @@ def main() -> int:
 
     os.chdir(git("rev-parse", "--show-toplevel").strip())
     staged = [p for p in git("diff", "--cached", "--name-only", "-z").split("\0") if p]
-    changed = [p for p in staged if PurePosixPath(p).name != DOC_NAME]
+    changed = [p for p in staged if PurePosixPath(p).name != DOC_NAME and not p.startswith(IGNORED_PREFIXES)]
     if not changed:
         return 0
 

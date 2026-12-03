@@ -20,10 +20,13 @@ def load_fixture(step: str) -> dict:
 @pytest.fixture(autouse=True)
 def settings(tmp_path, monkeypatch):
     """Ізольовані налаштування: тимчасовий DATA_DIR, фіктивний токен, без читання .env."""
-    s = Settings(_env_file=None, data_dir=tmp_path, claude_code_oauth_token="test-token")
+    s = Settings(
+        _env_file=None, data_dir=tmp_path, claude_code_oauth_token="test-token", openai_api_key="test-openai-key",
+    )
     get_settings.cache_clear()
     monkeypatch.setattr("app.config.get_settings", lambda: s)
-    for mod in ("app.db", "app.pipeline.base", "app.services.claude_agent", "app.routes", "app.routes.export", "app.main"):
+    for mod in ("app.db", "app.pipeline.base", "app.services.claude_agent", "app.routes", "app.routes.export", "app.routes.creatives",
+                "app.services.runner", "app.main"):
         monkeypatch.setattr(f"{mod}.get_settings", lambda: s, raising=False)
     return s
 
@@ -53,6 +56,11 @@ def no_network(monkeypatch):
         raise AssertionError("Реальний виклик Claude у тестах заборонено")
 
     monkeypatch.setattr("app.services.claude_agent._query_once", _forbidden)
+
+    async def _forbidden_openai(*args, **kwargs):
+        raise AssertionError("Реальний виклик OpenAI у тестах заборонено")
+
+    monkeypatch.setattr("app.services.openai_images._call_openai", _forbidden_openai)
 
 
 @pytest.fixture
@@ -92,4 +100,27 @@ def mock_step_run(monkeypatch):
         return AgentResult(output=output, usages=[CallUsage(input_tokens=100, output_tokens=50, cost_usd=0.01)])
 
     monkeypatch.setattr("app.pipeline.base.Step.run", fake_run)
+    return calls, failures
+
+
+# Мінімальний валідний PNG 1×1 (Pillow у проєкті не використовується).
+PNG_1PX = bytes.fromhex(
+    "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
+    "1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082"
+)
+
+
+@pytest.fixture
+def mock_openai(monkeypatch):
+    """Підміняє _call_openai: повертає PNG_1PX і фіктивний usage. failures[prompt] = Exception."""
+    calls: list[dict] = []
+    failures: dict[str, Exception] = {}
+
+    async def fake_call(prompt, size, settings):
+        calls.append({"prompt": prompt, "size": size, "model": settings.openai_image_model})
+        if prompt in failures:
+            raise failures[prompt]
+        return PNG_1PX, {"input_tokens": 50, "input_tokens_details": {"text_tokens": 50}, "output_tokens": 1000}
+
+    monkeypatch.setattr("app.services.openai_images._call_openai", fake_call)
     return calls, failures

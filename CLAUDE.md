@@ -55,7 +55,7 @@ Claude-jobs автентифікуються лише секретом `CLAUDE_C
 - Authentication uses **only `CLAUDE_CODE_OAUTH_TOKEN`**. Never use `ANTHROPIC_API_KEY`. `scrub_conflicting_env()` removes `ANTHROPIC_API_KEY`/`ANTHROPIC_AUTH_TOKEN`/`ANTHROPIC_BASE_URL` from the process env at startup and before every call.
 - The agent may use **only `WebSearch` and `WebFetch`**. It runs in an empty temp `cwd` with `setting_sources=[]`, no MCP servers, and `permission_mode="dontAsk"` (see `_build_options` in `app/services/claude_agent.py`). Do not loosen any of this.
 - Trend sources come only from Claude's web search. Don't add third-party APIs.
-- Image generation (OpenAI), the 9:16 crop and the logo overlay are **⏸️ deferred**. Don't add `openai` or `Pillow` until asked.
+- Image generation goes **only** through `app/services/openai_images.py`, authenticated **only** with `OPENAI_API_KEY` (passed explicitly to the client, never written to `os.environ`). Both formats are generated natively (`1024x1024`, `1008x1792`), so there is no post-processing. The logo overlay is **⏸️ deferred**. Don't add `Pillow` until asked.
 - There are no DB migrations. The schema comes from `SQLModel.metadata.create_all()`, so model changes need `data/app.db` deleted locally.
 
 ## Architecture

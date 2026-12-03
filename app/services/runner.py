@@ -7,17 +7,20 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from html import escape
+from pathlib import Path
 from typing import Any
 
 from sqlmodel import Session
 
+from app.config import get_settings
 from app.db import get_engine
-from app.models import Creative, Project, StepRun
+from app.models import Creative, Project, StepRun, utcnow
 from app.pipeline import STEPS
 from app.pipeline.base import PIPELINE_ORDER, StepInputError, mark_downstream_stale
 from app.schemas import CreativesResult
 from app.services.claude_agent import ClaudeAgentError
-from app.services.usage import log_claude_usage
+from app.services.openai_images import OpenAIImageError, generate_image
+from app.services.usage import log_claude_usage, log_openai_usage
 
 logger = logging.getLogger(__name__)
 
@@ -213,3 +216,77 @@ async def _execute(run_id: int, extra_input: dict[str, Any] | None) -> bool:
     publish_log(run_id, "info", f"Готово. Вартість виклику: ${cost:.4f}")
     publish_done(run_id)
     return True
+
+
+# ---------- Генерація зображень креативів (OpenAI) ----------
+
+
+def start_images(session: Session, creative_ids: list[int]) -> list[int]:
+    """Ставить креативи в чергу генерації. Ті, що вже генеруються, пропускає."""
+    queued = []
+    for cid in creative_ids:
+        creative = session.get(Creative, cid)
+        if creative is None or creative.image_status == "generating":
+            continue
+        creative.image_status = "generating"
+        creative.image_error = None
+        session.add(creative)
+        queued.append(cid)
+    session.commit()
+    if queued:
+        _spawn(_execute_images(queued))
+    return queued
+
+
+async def _execute_images(creative_ids: list[int]) -> None:
+    """Генерує зображення послідовно. Ніколи не кидає винятків."""
+    for cid in creative_ids:
+        try:
+            await _execute_image(cid)
+        except Exception:  # остання лінія оборони: креатив не повинен «зависнути» в generating
+            logger.exception("Неочікувана помилка генерації зображення %s", cid)
+            _fail_image(cid, "Внутрішня помилка застосунку. Подробиці — у логах сервера.")
+
+
+def _fail_image(creative_id: int, message: str) -> None:
+    with Session(get_engine()) as session:
+        creative = session.get(Creative, creative_id)
+        creative.image_status = "failed"
+        creative.image_error = message
+        session.add(creative)
+        session.commit()
+
+
+async def _execute_image(creative_id: int) -> None:
+    settings = get_settings()
+    with Session(get_engine()) as session:
+        creative = session.get(Creative, creative_id)
+        prompt, fmt, project_id = creative.prompt, creative.format, creative.project_id
+
+    try:
+        result = await generate_image(prompt, fmt, settings)
+    except OpenAIImageError as e:
+        if e.usage is not None:
+            with Session(get_engine()) as session:
+                log_openai_usage(session, project_id, e.usage)
+                session.commit()
+        _fail_image(creative_id, e.user_message)
+        return
+
+    rel_path = Path("images") / str(project_id) / f"{creative_id}.png"
+    target = settings.data_dir / rel_path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(result.png)
+
+    with Session(get_engine()) as session:
+        creative = session.get(Creative, creative_id)
+        creative.image_status = "done"
+        creative.image_path = rel_path.as_posix()
+        creative.image_error = None
+        creative.image_prompt = prompt
+        creative.image_format = fmt
+        creative.image_cost_usd = result.usage.cost_usd
+        creative.image_generated_at = utcnow()
+        session.add(creative)
+        log_openai_usage(session, project_id, result.usage)
+        session.commit()

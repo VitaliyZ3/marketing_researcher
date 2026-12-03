@@ -1,0 +1,15 @@
+{#- Пакетна генерація зображень: «Згенерувати всі (до N)». `pending` — креативи без зображення. -#}
+{%- from "partials/icons.html" import icon -%}
+{%- import "partials/ui.html" as ui -%}
+<div id="creatives-toolbar" class="flex flex-wrap items-center gap-3">
+  {% if has_openai_key() %}
+    <button type="button" class="{{ ui.btn('primary') }}"
+            hx-post="/projects/{{ project.id }}/creatives/images" hx-target="#creatives-toolbar" hx-swap="outerHTML"
+            {% if not pending %}disabled{% endif %}>
+      {{ icon("image") }}Згенерувати всі (до {{ max_images_per_run() }})
+    </button>
+    {% if not pending %}<span class="text-sm text-mr-muted">Усі креативи вже мають зображення</span>{% endif %}
+  {% else %}
+    <button type="button" class="{{ ui.btn('primary') }}" disabled>{{ icon("image") }}Згенерувати всі (до {{ max_images_per_run() }})</button>
+  {% endif %}
+</div>

@@ -103,3 +103,85 @@ async def test_publish_log_human_label_and_escaping():
     html = (await _collect(424242))[0]["data"]
     assert '<li class="log-search">' in html and '<span class="log-label">Шукаю</span>' in html
     assert "<script>" not in html and "&lt;script&gt;" in html
+
+
+# ---------- Генерація зображень ----------
+
+
+def _creative(session, project_id, prompt="p", fmt="1:1", **kw):
+    run = add_run(session, project_id, "creatives")
+    c = Creative(project_id=project_id, step_run_id=run.id, plan_item_ref="D1-1", prompt=prompt, format=fmt, **kw)
+    session.add(c)
+    session.commit()
+    session.refresh(c)
+    return c
+
+
+async def test_images_success_writes_file_and_usage(session, project, settings, mock_openai):
+    c = _creative(session, project.id, prompt="story", fmt="9:16")
+    assert runner.start_images(session, [c.id]) == [c.id]
+    session.expire_all()
+    assert session.get(Creative, c.id).image_status == "generating"
+    await asyncio.gather(*runner._tasks)
+
+    session.expire_all()
+    done = session.get(Creative, c.id)
+    assert done.image_status == "done" and done.image_error is None
+    assert done.image_path == f"images/{project.id}/{c.id}.png"
+    assert (settings.data_dir / done.image_path).read_bytes().startswith(b"\x89PNG")
+    assert (done.image_prompt, done.image_format) == ("story", "9:16")
+    assert done.image_cost_usd > 0 and done.image_generated_at is not None
+    usage = session.exec(select(UsageLog)).all()
+    assert [(u.provider, u.step) for u in usage] == [("openai", "images")]
+    assert usage[0].cost_usd == done.image_cost_usd
+    assert "test-openai-key" not in (usage[0].meta_json or "")
+
+
+async def test_regeneration_overwrites(session, project, settings, mock_openai):
+    c = _creative(session, project.id)
+    runner.start_images(session, [c.id])
+    await asyncio.gather(*runner._tasks)
+    session.expire_all()
+    c = session.get(Creative, c.id)
+    c.prompt = "new"
+    session.add(c)
+    session.commit()
+    runner.start_images(session, [c.id])
+    await asyncio.gather(*runner._tasks)
+    session.expire_all()
+    assert session.get(Creative, c.id).image_prompt == "new"
+    assert len(session.exec(select(Creative)).all()) == 1
+    assert len(list((settings.data_dir / "images" / str(project.id)).iterdir())) == 1
+
+
+async def test_image_failure_keeps_previous_image(session, project, mock_openai):
+    import openai
+    from tests.test_openai_images import _status_error
+
+    _, failures = mock_openai
+    c = _creative(session, project.id, prompt="ok")
+    runner.start_images(session, [c.id])
+    await asyncio.gather(*runner._tasks)
+    session.expire_all()
+    c = session.get(Creative, c.id)
+    c.prompt = "blocked"
+    session.add(c)
+    session.commit()
+    failures["blocked"] = _status_error(openai.BadRequestError, 400, {"code": "moderation_blocked"})
+    runner.start_images(session, [c.id])
+    await asyncio.gather(*runner._tasks)
+
+    session.expire_all()
+    failed = session.get(Creative, c.id)
+    assert failed.image_status == "failed"
+    assert "правила безпеки контенту" in failed.image_error
+    assert failed.image_path and failed.image_prompt == "ok"
+
+
+async def test_start_images_skips_generating(session, project, mock_openai):
+    calls, _ = mock_openai
+    busy = _creative(session, project.id, image_status="generating")
+    free = _creative(session, project.id)
+    assert runner.start_images(session, [busy.id, free.id]) == [free.id]
+    await asyncio.gather(*runner._tasks)
+    assert len(calls) == 1

@@ -29,6 +29,8 @@ STEP_BLURBS = {
 templates.env.globals["STATUS_LABELS"] = STATUS_LABELS
 templates.env.globals["STEP_BLURBS"] = STEP_BLURBS
 templates.env.globals["has_token"] = lambda: get_settings().has_token
+templates.env.globals["has_openai_key"] = lambda: get_settings().has_openai_key
+templates.env.globals["max_images_per_run"] = lambda: get_settings().max_images_per_run
 
 
 def _local_dt(value):

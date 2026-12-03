@@ -4,6 +4,10 @@ from sqlmodel import Session, select
 
 from app.models import UsageLog
 from app.services.claude_agent import CallUsage
+from app.services.openai_images import ImageUsage
+
+# Підписи рядків блоку витрат для не-Claude викликів; кроки Claude підписуються своєю назвою.
+USAGE_LABELS = {("openai", "images"): "Зображення (OpenAI)"}
 
 
 def log_claude_usage(session: Session, project_id: int, step: str, usages: list[CallUsage]) -> None:
@@ -21,12 +25,27 @@ def log_claude_usage(session: Session, project_id: int, step: str, usages: list[
         )
 
 
+def log_openai_usage(session: Session, project_id: int, usage: ImageUsage) -> None:
+    session.add(
+        UsageLog(
+            project_id=project_id,
+            provider="openai",
+            step="images",
+            input_tokens=usage.input_tokens,
+            output_tokens=usage.output_tokens,
+            cost_usd=usage.cost_usd,
+            meta_json=json.dumps(usage.meta, ensure_ascii=False, default=str),
+        )
+    )
+
+
 def project_usage(session: Session, project_id: int) -> dict:
-    """Сумарна статистика витрат проєкту: загалом і по кроках."""
+    """Сумарна статистика витрат проєкту: загалом і по кроках (окремо по провайдерах)."""
     logs = session.exec(select(UsageLog).where(UsageLog.project_id == project_id)).all()
     by_step: dict[str, dict] = {}
     for log in logs:
-        row = by_step.setdefault(log.step, {"calls": 0, "input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0})
+        key = USAGE_LABELS.get((log.provider, log.step), log.step)
+        row = by_step.setdefault(key, {"calls": 0, "input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0})
         row["calls"] += 1
         row["input_tokens"] += log.input_tokens
         row["output_tokens"] += log.output_tokens

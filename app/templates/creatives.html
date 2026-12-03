@@ -3,8 +3,18 @@
 {% import "partials/ui.html" as ui %}
 {% block title %}Креативи · {{ project.name }}{% endblock %}
 {% block content %}
-{{ ui.page_head("Промпти креативів", "Описи зображень англійською для генератора картинок. Відредагуйте під себе й скопіюйте одним кліком.",
-                [("Проєкти", "/"), (project.name, "/projects/" ~ project.id), ("Креативи", None)]) }}
+{% call ui.page_head("Промпти креативів", "Описи зображень англійською. Відредагуйте під себе, скопіюйте або згенеруйте зображення просто тут.",
+                     [("Проєкти", "/"), (project.name, "/projects/" ~ project.id), ("Креативи", None)]) %}
+  {% if items %}{% include "partials/creatives_toolbar.html" %}{% endif %}
+{% endcall %}
+
+{% if items and not has_openai_key() %}
+<div class="mb-6">
+  {% call ui.notice("info", "Генерація зображень вимкнена") %}
+    Щоб генерувати зображення, додайте OPENAI_API_KEY у файл .env і перезапустіть застосунок.
+  {% endcall %}
+</div>
+{% endif %}
 
 {% if run and run.status == "stale" %}
 <div class="mb-6">
@@ -23,41 +33,7 @@
 
 <div class="space-y-4">
 {% for it in items %}
-  {% set c = it.creative %}{% set p = it.plan_item %}
-  <article class="{{ ui.card('p-5 sm:p-6') }}">
-    <header class="flex flex-wrap items-start justify-between gap-3">
-      <div class="min-w-0">
-        <p class="text-xs font-medium text-mr-muted">
-          {% if p %}День {{ p.day }}{% if p.date %} ({{ p.date }}){% endif %} · {{ p.channel }} · {{ p.format }}{% else %}{{ c.plan_item_ref }}{% endif %}
-        </p>
-        {% if p %}<h2 class="mt-1 font-semibold break-words">{{ p.topic }}</h2>{% endif %}
-      </div>
-      <div class="flex items-center gap-2">
-        {% if c.status == "edited" %}<span class="rounded-full bg-mr-accent-soft px-2 py-0.5 text-xs font-medium text-mr-accent">Відредаговано</span>{% endif %}
-        <span class="text-xs text-mr-muted">{{ c.plan_item_ref }}</span>
-      </div>
-    </header>
-    {% if p %}<p class="mt-1 text-sm text-mr-muted">Для: {{ p.persona }} · {{ p.hook }}</p>{% endif %}
-    {% if it.meta.on_image_text %}<p class="mt-3 text-sm"><span class="text-mr-muted">Текст на зображенні:</span> «{{ it.meta.on_image_text }}»</p>{% endif %}
-    {% if it.meta.rationale %}<p class="mt-1 text-sm text-mr-muted">{{ it.meta.rationale }}</p>{% endif %}
-
-    <form hx-post="/creatives/{{ c.id }}" hx-target="#saved-{{ c.id }}" hx-swap="innerHTML" class="mt-4 space-y-3">
-      <textarea name="prompt" rows="6" id="prompt-{{ c.id }}" class="font-mono text-xs leading-relaxed {{ ui.input() }}">{{ c.prompt }}</textarea>
-      <div class="flex flex-wrap items-center gap-3">
-        <fieldset class="segmented inline-flex rounded-lg border border-mr-line bg-mr-sunken p-0.5" aria-label="Формат зображення">
-          {% for value, text in [("1:1", "Пост 1:1"), ("9:16", "Сторіс 9:16")] %}
-          <label class="cursor-pointer">
-            <input type="radio" name="format" value="{{ value }}" class="peer sr-only" {% if c.format == value %}checked{% endif %}>
-            <span class="block rounded-md px-3 py-1.5 text-xs font-medium text-mr-muted peer-checked:bg-mr-surface peer-checked:text-mr-ink peer-checked:shadow-sm peer-focus-visible:ring-2 peer-focus-visible:ring-mr-accent/40">{{ text }}</span>
-          </label>
-          {% endfor %}
-        </fieldset>
-        <button type="submit" class="{{ ui.btn('primary', 'sm') }}">{{ icon("check", "h-3.5 w-3.5") }}Зберегти</button>
-        <button type="button" class="{{ ui.btn('secondary', 'sm') }}" data-copy="#prompt-{{ c.id }}">{{ icon("copy", "h-3.5 w-3.5") }}<span data-copy-label>Скопіювати</span></button>
-        <span id="saved-{{ c.id }}" aria-live="polite"></span>
-      </div>
-    </form>
-  </article>
+  {% include "partials/creative_card.html" %}
 {% endfor %}
 </div>
 {% endblock %}

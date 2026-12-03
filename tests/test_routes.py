@@ -172,3 +172,136 @@ def test_failed_step_shows_last_usable_result(client, session, project):
     card = client.get(f"/projects/{project.id}/steps/trends/card").text
     assert "Claude перевантажений." in card and "Останній вдалий результат" in card
     assert "Альтернативне молоко" in card and "Спробувати ще раз" in card
+
+
+# ---------- Генерація зображень креативів ----------
+
+
+@pytest.fixture
+def creatives(session, project):
+    from app.models import Creative
+
+    add_run(session, project.id, "content_plan")
+    run = add_run(session, project.id, "creatives")
+    rows = [Creative(project_id=project.id, step_run_id=run.id, plan_item_ref=ref, prompt=f"prompt {ref}", format="1:1")
+            for ref in ("D1-1", "D3-1", "D5-1")]
+    session.add_all(rows)
+    session.commit()
+    for r in rows:
+        session.refresh(r)
+    return rows
+
+
+@pytest.fixture
+def started_images(monkeypatch):
+    """Підміняє runner.start_images: лише ставить generating, без фонової задачі."""
+    from app.models import Creative
+
+    queued: list[list[int]] = []
+
+    def fake_start_images(session, ids):
+        ids = [i for i in ids if session.get(Creative, i).image_status != "generating"]
+        for i in ids:
+            session.get(Creative, i).image_status = "generating"
+        session.commit()
+        queued.append(ids)
+        return ids
+
+    monkeypatch.setattr("app.services.runner.start_images", fake_start_images)
+    return queued
+
+
+def test_no_openai_key_disables_generation(client, settings, project, creatives, started_images):
+    settings.openai_api_key = None
+    page = client.get(f"/projects/{project.id}/creatives").text
+    assert "Генерація зображень вимкнена" in page and "OPENAI_API_KEY" in page
+    assert "test-openai-key" not in page
+    assert f'hx-post="/creatives/{creatives[0].id}/image"' not in page
+    r = client.post(f"/creatives/{creatives[0].id}/image")
+    assert r.status_code == 400 and "OPENAI_API_KEY" in r.json()["detail"]
+    assert client.post(f"/projects/{project.id}/creatives/images").status_code == 400
+    assert started_images == []
+
+
+def test_generate_single_image_shows_progress(client, session, project, creatives, started_images):
+    c = creatives[0]
+    page = client.get(f"/projects/{project.id}/creatives").text
+    assert "Згенерувати зображення" in page and "Згенерувати всі (до 4)" in page
+    r = client.post(f"/creatives/{c.id}/image")
+    assert r.status_code == 200 and started_images == [[c.id]]
+    assert "Генерую зображення" in r.text and "every 3s" in r.text
+
+
+def test_generate_all_respects_limit(client, session, settings, project, creatives, started_images):
+    settings.max_images_per_run = 2
+    r = client.post(f"/projects/{project.id}/creatives/images")
+    assert r.status_code == 200 and r.headers["HX-Trigger"] == "images-queued"
+    assert started_images == [[creatives[0].id, creatives[1].id]]
+    client.post(f"/projects/{project.id}/creatives/images")
+    assert started_images[-1] == [creatives[2].id]
+    r = client.post(f"/projects/{project.id}/creatives/images")
+    assert "Усі креативи вже мають зображення" in r.text
+
+
+def test_done_image_panel_download_and_outdated_badge(client, session, settings, project, creatives):
+    from tests.conftest import PNG_1PX
+
+    c = creatives[0]
+    path = settings.data_dir / "images" / str(project.id) / f"{c.id}.png"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(PNG_1PX)
+    c.image_status, c.image_path = "done", f"images/{project.id}/{c.id}.png"
+    c.image_prompt, c.image_format, c.image_cost_usd = c.prompt, c.format, 0.031
+    session.add(c)
+    session.commit()
+
+    panel = client.get(f"/creatives/{c.id}/image-panel").text
+    assert "Зображення готове" in panel and "Завантажити PNG" in panel and "Перегенерувати" in panel
+    assert "test-openai-key" not in panel and "test-openai-key" not in client.get(f"/projects/{project.id}/creatives").text
+    assert "every 3s" not in panel and "Промпт змінено після генерації" not in panel and "$0.0310" in panel
+
+    img = client.get(f"/creatives/{c.id}/image.png")
+    assert img.status_code == 200 and img.headers["content-type"] == "image/png" and img.content == PNG_1PX
+    assert "attachment" in client.get(f"/creatives/{c.id}/image.png?download=1").headers["content-disposition"]
+    assert client.get(f"/creatives/{creatives[1].id}/image.png").status_code == 404
+
+    r = client.post(f"/creatives/{c.id}", data={"prompt": "changed", "format": "1:1"})
+    assert r.headers["HX-Trigger"] == f"creative-saved-{c.id}"
+    assert "Промпт змінено після генерації" in client.get(f"/creatives/{c.id}/image-panel").text
+
+
+def test_failed_image_shows_error_and_retry(client, session, project, creatives):
+    c = creatives[0]
+    c.image_status, c.image_error = "failed", "OpenAI не відповів вчасно. Спробуйте ще раз."
+    session.add(c)
+    session.commit()
+    panel = client.get(f"/creatives/{c.id}/image-panel").text
+    assert "Не вдалося згенерувати зображення" in panel and "OpenAI не відповів вчасно" in panel
+    assert "Спробувати ще раз" in panel
+
+
+def test_usage_block_shows_openai_row(client, session, project):
+    from app.models import UsageLog
+
+    session.add(UsageLog(project_id=project.id, provider="claude", step="trends", cost_usd=0.5))
+    session.add(UsageLog(project_id=project.id, provider="openai", step="images", cost_usd=0.03))
+    session.commit()
+    html = client.get(f"/projects/{project.id}/usage").text
+    assert "Витрати:" in html and "Витрати Claude" not in html
+    assert "Зображення (OpenAI)" in html and "$0.5300" in html
+
+
+def test_generate_image_end_to_end_with_real_runner(client, session, settings, project, creatives, mock_openai):
+    """Справжній runner.start_images у маршруті: фонова задача стартує в циклі подій застосунку."""
+    import time
+
+    c = creatives[0]
+    r = client.post(f"/creatives/{c.id}/image")
+    assert r.status_code == 200 and "Генерую зображення" in r.text
+    for _ in range(50):
+        panel = client.get(f"/creatives/{c.id}/image-panel").text
+        if "Зображення готове" in panel:
+            break
+        time.sleep(0.02)
+    assert "Зображення готове" in panel
+    assert (settings.data_dir / "images" / str(project.id) / f"{c.id}.png").is_file()

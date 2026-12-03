@@ -31,6 +31,7 @@ def init_db() -> None:
 
     SQLModel.metadata.create_all(get_engine())
     _fail_interrupted_runs()
+    _fail_interrupted_images()
 
 
 def _fail_interrupted_runs() -> None:
@@ -44,6 +45,19 @@ def _fail_interrupted_runs() -> None:
             run.error = "Запуск перервано перезапуском сервера. Запустіть крок ще раз."
             run.finished_at = datetime.now(timezone.utc)
             session.add(run)
+        session.commit()
+
+
+def _fail_interrupted_images() -> None:
+    """Генерація зображень теж живе в пам'яті процесу — перервані позначаємо як failed."""
+    from app.models import Creative
+
+    with Session(get_engine()) as session:
+        creatives = session.exec(select(Creative).where(Creative.image_status == "generating")).all()
+        for creative in creatives:
+            creative.image_status = "failed"
+            creative.image_error = "Генерацію перервано перезапуском застосунку."
+            session.add(creative)
         session.commit()
 
 

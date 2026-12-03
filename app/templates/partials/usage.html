@@ -1,6 +1,6 @@
-{#- Витрати Claude по проєкту. Оновлюється на подію stepsChanged. -#}
+{#- Витрати проєкту (Claude і OpenAI). Оновлюється на подію stepsChanged. -#}
 <div id="usage" hx-get="/projects/{{ project.id }}/usage" hx-trigger="stepsChanged from:body" hx-swap="outerHTML" class="space-y-3">
-  <p class="text-mr-muted">Витрати Claude: <span class="font-semibold text-mr-ink">${{ "%.4f"|format(usage.total.cost_usd) }}</span>
+  <p class="text-mr-muted">Витрати: <span class="font-semibold text-mr-ink">${{ "%.4f"|format(usage.total.cost_usd) }}</span>
     · викликів: {{ usage.total.calls }}
     · токени: {{ "{:,}".format(usage.total.input_tokens).replace(",", " ") }} вх. / {{ "{:,}".format(usage.total.output_tokens).replace(",", " ") }} вих.</p>
   {% if usage.by_step %}

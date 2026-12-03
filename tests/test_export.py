@@ -43,3 +43,15 @@ def test_markdown_export_without_brief(session):
     md = build_markdown(session, p)
     assert "Бриф ще не підтверджено" in md
     assert session.exec(select(Creative)).all() == []
+
+
+def test_markdown_export_lists_image_paths(session, project, settings):
+    add_run(session, project.id, "content_plan")
+    run = add_run(session, project.id, "creatives")
+    session.add(Creative(project_id=project.id, step_run_id=run.id, plan_item_ref="D1-1", prompt="a", format="1:1",
+                         image_status="done", image_path=f"images/{project.id}/1.png"))
+    session.add(Creative(project_id=project.id, step_run_id=run.id, plan_item_ref="D3-1", prompt="b", format="9:16"))
+    session.commit()
+    md = build_markdown(session, project)
+    assert md.count("Зображення: `") == 1
+    assert f"images/{project.id}/1.png`" in md

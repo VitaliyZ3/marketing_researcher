@@ -9,6 +9,7 @@ def utcnow() -> datetime:
 
 STEP_NAMES = ("brief", "trends", "audience", "strategy", "content_plan", "creatives")
 RUN_STATUSES = ("pending", "running", "done", "failed", "stale")
+IMAGE_STATUSES = ("none", "generating", "done", "failed")
 
 
 class Project(SQLModel, table=True):
@@ -40,7 +41,14 @@ class Creative(SQLModel, table=True):
     plan_item_ref: str
     prompt: str
     format: str = "1:1"
-    status: str = "draft"  # draft | edited (⏸️ generated — разом із генерацією)
+    status: str = "draft"  # draft | edited — лише редагування промпту
+    image_status: str = "none"  # див. IMAGE_STATUSES
+    image_path: str | None = None  # відносно data_dir
+    image_error: str | None = None
+    image_prompt: str | None = None  # промпт і формат, з яких зроблено зображення
+    image_format: str | None = None
+    image_cost_usd: float | None = None
+    image_generated_at: datetime | None = None
 
 
 class UsageLog(SQLModel, table=True):

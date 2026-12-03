@@ -72,6 +72,67 @@ Claude у тестах мокається фікстурами з `tests/fixture
 9. **Експорт MD** → файл завантажується й зберігається в `data/exports/`.
 10. Повторити кроки 2–9 ще для 1–2 брифів інших ніш (наприклад, онлайн-школа англійської, магазин крафтової косметики).
 
+## Робота з беклогом
+
+Задачі лежать у `backlog/`: один файл — одна задача, статус задачі = директорія, в якій лежить файл. Усі дії виконуються в Claude Code через скіл `/backlog`. Правила й шаблони описано в [`backlog/CLAUDE.md`](backlog/CLAUDE.md).
+
+```mermaid
+flowchart TD
+    A(["💡 Ідея"]) --> B["<b>Ви:</b> створюєте файл<br/>backlog/draft/export-pdf.md<br/>(1–2 речення «що хочу»)"]
+    B --> C[["/backlog specify export-pdf"]]
+    C --> D["<b>Claude:</b> читає код і CLAUDE.md,<br/>пише специфікацію + питання П1, П2…<br/>(по 4 варіанти А–Г, А — поточний)<br/>→ backlog/review/004-export-pdf.md"]
+    D --> E{"<b>Ви:</b> переглядаєте<br/>специфікацію"}
+    E -- "відмічаєте [x], пишете букву,<br/>«ок» або свій варіант" --> F[["/backlog update 004"]]
+    E -- "згодні з усіма<br/>поточними варіантами" --> F2[["/backlog update 004 ок"]]
+    F --> G["<b>Claude:</b> переносить відповіді в «Рішення»,<br/>оновлює специфікацію,<br/>за потреби ставить нові питання"]
+    F2 --> G
+    G --> H{"Відкриті<br/>питання є?"}
+    H -- так --> E
+    H -- ні --> I[["/backlog approve 004<br/>(лише ваша явна команда)"]]
+    I --> J["<b>Claude:</b> перевіряє, що питань немає<br/>→ backlog/development_ready/004-export-pdf.md"]
+    J --> K[["/backlog implement 004"]]
+    K --> L["<b>Claude:</b> гілка task/004-export-pdf,<br/>код + тести за специфікацією"]
+    L -- "нове питання щодо<br/>поведінки чи обсягу" --> M["<b>Claude:</b> питає в чаті;<br/>якщо специфікація суттєво змінюється —<br/>повертає задачу в review/"]
+    M --> E
+    L --> N{"pytest зелений<br/>і всі критерії виконано?"}
+    N -- ні --> O["<b>Claude:</b> PR не створює,<br/>пояснює в чаті, що не так"]
+    O --> L
+    N -- так --> P["<b>Claude:</b> файл → backlog/done/,<br/>коміт «004. …», push,<br/>gh pr create"]
+    P --> Q["<b>CI:</b> pytest → рефакторинг → безпека →<br/>звірка diff зі специфікацією<br/>(коментує лише High-розбіжності)"]
+    Q --> T["<b>Claude:</b> чекає завершення CI,<br/>збирає статуси й коментарі"]
+    T --> U{"Є коментарі<br/>або червоні тести?"}
+    U -- ні --> V["<b>Claude:</b> «CI зелений,<br/>готово до merge»"]
+    U -- так --> W["<b>Claude:</b> повідомляє вас:<br/>кожне зауваження + оцінка<br/>+ пропозиція, що робити"]
+    W --> X{"<b>Ви:</b> що виправляти?"}
+    X -- "виправити" --> Y["<b>Claude:</b> виправляє, push,<br/>лейбл claude-review → повторний CI"]
+    Y --> T
+    X -- "прийняти як є" --> R
+    V --> R{"<b>Ви:</b> рев'ю PR"}
+    R -- "є зауваження" --> L
+    R -- ок --> S(["✅ Merge в main"])
+
+    classDef you fill:#fff3cd,stroke:#b58900,color:#333
+    classDef claude fill:#e3f2fd,stroke:#1e88e5,color:#333
+    classDef cmd fill:#ede7f6,stroke:#5e35b1,color:#333
+    classDef ci fill:#e8f5e9,stroke:#43a047,color:#333
+    class B,E,R you
+    class D,G,J,L,M,O,P,T,V,W,Y claude
+    class X you
+    class C,F,F2,I,K cmd
+    class Q ci
+```
+
+🟨 ви · 🟦 Claude · 🟪 команди скіла · 🟩 CI
+
+| Статус (директорія) | Хто пише | Ваша дія | Команда |
+|---|---|---|---|
+| `draft/` | ви | описати ідею | `/backlog specify <id>` |
+| `review/` | Claude | відповісти на питання у файлі | `/backlog update <id> [ок]` |
+| `development_ready/` | Claude за вашою командою | дати старт реалізації | `/backlog implement <id>` |
+| `done/` | Claude | рев'ю й merge PR | — |
+
+`/backlog list` показує всі задачі за статусами і для задач у `review/` — скільки питань уже має відповідь.
+
 ## Структура
 
 ```
@@ -83,4 +144,5 @@ app/
   prompts/     system-промпти кроків
   templates/   Jinja2 + HTMX
 tests/
+backlog/       draft → review → development_ready → done (задачі)
 ```

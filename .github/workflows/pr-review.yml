@@ -95,15 +95,17 @@ jobs:
             REPO: ${{ github.repository }}
             PR NUMBER: ${{ github.event.pull_request.number }}
             BASE: origin/${{ github.event.pull_request.base.ref }}
+            HEAD BRANCH: ${{ github.event.pull_request.head.ref }}
             HEAD SHA: ${{ github.event.pull_request.head.sha }}
 
             You are doing a read-only review of this pull request. Do not modify any files.
             Write every PR comment in Ukrainian.
 
             1. Use the Skill tool to invoke the `code-health-brief` skill with the arguments
-               `ci origin/${{ github.event.pull_request.base.ref }}` and follow its "Режим CI" (CI mode) section.
+               `ci origin/${{ github.event.pull_request.base.ref }} ${{ github.event.pull_request.head.ref }}`
+               and follow its "Режим CI" (CI mode) section, including step 4а (task spec compliance).
                The tests have already passed; do not run `pytest`.
-            2. For each finding, create an inline comment with
+            2. For each finding that has a `path` and `line`, create an inline comment with
                `mcp__github_inline_comment__create_inline_comment` (`path`, `line`, `startLine` if needed,
                `side: RIGHT`, `confirmed: true`). Comment body:
                `**<title>** — <score/total or High>`, a "Проблематика" block (2 lines),
@@ -115,6 +117,10 @@ jobs:
                `## 🩺 Code health` and lists: scope (number of files in the diff), the number of refactoring
                findings (≥ 20/25) and security findings (High) with their short titles. If there are no
                findings, say so in one line.
+               Then a section `### 📋 Відповідність специфікації`: the task file from `spec_check`
+               (or the reason the check was skipped), and every `spec` finding (High only) — inline ones
+               by short title, and those without a line in full (title, "Проблематика", "Варіанти вирішення").
+               If there are no spec findings, say "Розбіжностей зі специфікацією не знайдено".
           claude_args: |
             --model claude-sonnet-5-5
             --max-turns 40

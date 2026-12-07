@@ -6,14 +6,14 @@ from sqlmodel import Session, col, select
 from sse_starlette.sse import EventSourceResponse
 
 from app.db import get_session
-from app.models import Project, StepRun
+from app.models import Project, StepRun, User
 from app.pipeline import STEPS
 from app.pipeline.base import DEPENDENCIES, PIPELINE_ORDER, USABLE_STATUSES
-from app.routes import get_project_or_404, templates
+from app.routes import current_user, get_project_or_404, templates
 from app.services import runner
 from app.services.usage import project_usage
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(current_user)])
 
 ACTIVE = ("pending", "running")
 
@@ -87,9 +87,12 @@ def _check_step(step: str) -> None:
 
 
 @router.post("/projects/{project_id}/steps/{step}/run", response_class=HTMLResponse)
-async def run_step(request: Request, project_id: int, step: str, session: Session = Depends(get_session)):
+async def run_step(
+    request: Request, project_id: int, step: str,
+    session: Session = Depends(get_session), user: User = Depends(current_user),
+):
     _check_step(step)
-    project = get_project_or_404(session, project_id)
+    project = get_project_or_404(session, project_id, user)
     latest = card_context(session, project, step)["latest"]
     if not (latest and latest.status in ACTIVE):
         runner.start_step(session, project.id, step)
@@ -97,8 +100,10 @@ async def run_step(request: Request, project_id: int, step: str, session: Sessio
 
 
 @router.post("/projects/{project_id}/run-all", response_class=HTMLResponse)
-async def run_all(request: Request, project_id: int, session: Session = Depends(get_session)):
-    project = get_project_or_404(session, project_id)
+async def run_all(
+    request: Request, project_id: int, session: Session = Depends(get_session), user: User = Depends(current_user)
+):
+    project = get_project_or_404(session, project_id, user)
     if not steps_context(session, project)["any_busy"]:
         runner.start_all(session, project.id)
     return templates.TemplateResponse(request, "partials/steps.html", steps_context(session, project))
@@ -106,10 +111,11 @@ async def run_all(request: Request, project_id: int, session: Session = Depends(
 
 @router.get("/projects/{project_id}/steps/{step}/card", response_class=HTMLResponse)
 def step_card(
-    request: Request, project_id: int, step: str, run_id: int | None = None, session: Session = Depends(get_session)
+    request: Request, project_id: int, step: str, run_id: int | None = None,
+    session: Session = Depends(get_session), user: User = Depends(current_user),
 ):
     _check_step(step)
-    project = get_project_or_404(session, project_id)
+    project = get_project_or_404(session, project_id, user)
     response = templates.TemplateResponse(
         request, "partials/step_card.html", card_context(session, project, step, run_id)
     )
@@ -118,18 +124,21 @@ def step_card(
 
 
 @router.get("/projects/{project_id}/usage", response_class=HTMLResponse)
-def usage_block(request: Request, project_id: int, session: Session = Depends(get_session)):
-    project = get_project_or_404(session, project_id)
+def usage_block(
+    request: Request, project_id: int, session: Session = Depends(get_session), user: User = Depends(current_user)
+):
+    project = get_project_or_404(session, project_id, user)
     return templates.TemplateResponse(
         request, "partials/usage.html", {"project": project, "usage": project_usage(session, project.id)}
     )
 
 
 @router.get("/runs/{run_id}/events")
-async def run_events(run_id: int, session: Session = Depends(get_session)):
+async def run_events(run_id: int, session: Session = Depends(get_session), user: User = Depends(current_user)):
     run = session.get(StepRun, run_id)
     if run is None:
         raise HTTPException(status_code=404, detail="Запуск не знайдено")
+    get_project_or_404(session, run.project_id, user)
     finished = run.status not in ACTIVE
     session.close()
     return EventSourceResponse(runner.subscribe(run_id, finished_in_db=finished))

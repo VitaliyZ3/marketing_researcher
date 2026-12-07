@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-MarketingResearcher is a local, single-user FastAPI + Jinja2/HTMX webapp for marketers. It runs one chain of steps: **brief → trends → audience → strategy → content_plan (14 days) → creatives (text prompts only)**. Claude does each step through `claude-agent-sdk`. `SPEC.md` is the full requirements document. It is written as a prompt-spec, so check it before changing behaviour.
+MarketingResearcher is a local FastAPI + Jinja2/HTMX webapp for marketers. Users register with email + password (`app/services/auth.py`, `app/routes/auth.py`); every page needs a session cookie, and each user sees only their own projects (`Project.user_id`). It runs one chain of steps: **brief → trends → audience → strategy → content_plan (14 days) → creatives (text prompts only)**. Claude does each step through `claude-agent-sdk`. `SPEC.md` is the full requirements document. It is written as a prompt-spec, so check it before changing behaviour.
 
 The UI, prompts, user-facing error messages, code comments and docs are all in **Ukrainian**. Keep that when you add new text.
 
@@ -58,7 +58,7 @@ Claude-jobs автентифікуються лише секретом `CLAUDE_C
 - The agent may use **only `WebSearch` and `WebFetch`**. It runs in an empty temp `cwd` with `setting_sources=[]`, no MCP servers, and `permission_mode="dontAsk"` (see `_build_options` in `app/services/claude_agent.py`). Do not loosen any of this.
 - Trend sources come only from Claude's web search. Don't add third-party APIs.
 - Image generation goes **only** through `app/services/openai_images.py`, authenticated **only** with `OPENAI_API_KEY` (passed explicitly to the client, never written to `os.environ`). Both formats are generated natively (`1024x1024`, `1008x1792`), so there is no post-processing. The logo overlay is **⏸️ deferred**. Don't add `Pillow` until asked.
-- There are no DB migrations. The schema comes from `SQLModel.metadata.create_all()`, so model changes need `data/app.db` deleted locally.
+- There are no DB migrations. The schema comes from `SQLModel.metadata.create_all()`, so model changes need `data/app.db` deleted locally. The single exception is `_ensure_project_owner_column()` in `app/db.py`: a one-off, idempotent `ALTER TABLE project ADD COLUMN user_id` for databases created before auth. Don't add more `ALTER`s.
 
 ## Architecture
 

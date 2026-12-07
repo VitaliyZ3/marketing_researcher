@@ -12,8 +12,26 @@ RUN_STATUSES = ("pending", "running", "done", "failed", "stale")
 IMAGE_STATUSES = ("none", "generating", "done", "failed")
 
 
+class User(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    email: str = Field(index=True, unique=True)  # завжди в нижньому регістрі
+    password_hash: str  # scrypt$n$r$p$<salt>$<hash>
+    name: str = ""
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class UserSession(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="user.id", index=True)
+    token_hash: str = Field(index=True, unique=True)  # SHA-256 від токена з cookie
+    created_at: datetime = Field(default_factory=utcnow)
+    expires_at: datetime
+
+
 class Project(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
+    # None — проєкт з БД до авторизації; недоступний, доки його не отримає перший користувач.
+    user_id: int | None = Field(default=None, foreign_key="user.id", index=True)
     name: str
     raw_input: str
     brief_json: str | None = None  # підтверджений бриф; None — ще не підтверджено

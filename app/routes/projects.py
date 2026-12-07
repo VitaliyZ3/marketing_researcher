@@ -6,22 +6,24 @@ from pydantic import ValidationError
 from sqlmodel import Session, col, select
 
 from app.db import get_session
-from app.models import Project, utcnow
+from app.models import Project, User, utcnow
 from app.pipeline.base import PIPELINE_ORDER, latest_run, mark_downstream_stale
-from app.routes import get_project_or_404, templates
+from app.routes import current_user, get_project_or_404, templates
 from app.routes.steps import steps_context
 from app.schemas import Brief, BriefDraft
 from app.services import runner
 from app.services.usage import project_usage
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(current_user)])
 
 LIST_FIELDS = ("competitors", "channels", "audience_hypotheses", "goals", "brand_colors")
 
 
-@router.get("/", response_class=HTMLResponse)
-def index(request: Request, session: Session = Depends(get_session)):
-    projects = session.exec(select(Project).order_by(col(Project.updated_at).desc())).all()
+def user_projects(session: Session, user: User) -> list[dict]:
+    """Проєкти користувача (свіжі першими) з прогресом — для головної й профілю."""
+    projects = session.exec(
+        select(Project).where(Project.user_id == user.id).order_by(col(Project.updated_at).desc())
+    ).all()
     items = []
     for p in projects:
         statuses = [(r.status if (r := latest_run(session, p.id, s)) else None) for s in PIPELINE_ORDER]
@@ -32,7 +34,12 @@ def index(request: Request, session: Session = Depends(get_session)):
             "total": len(PIPELINE_ORDER),
             "has_stale": "stale" in statuses,
         })
-    return templates.TemplateResponse(request, "index.html", {"items": items})
+    return items
+
+
+@router.get("/", response_class=HTMLResponse)
+def index(request: Request, session: Session = Depends(get_session), user: User = Depends(current_user)):
+    return templates.TemplateResponse(request, "index.html", {"items": user_projects(session, user)})
 
 
 @router.get("/projects/new", response_class=HTMLResponse)
@@ -45,8 +52,9 @@ async def create_project(
     name: str = Form(...),
     raw_input: str = Form(...),
     session: Session = Depends(get_session),
+    user: User = Depends(current_user),
 ):
-    project = Project(name=name.strip() or "Без назви", raw_input=raw_input.strip())
+    project = Project(user_id=user.id, name=name.strip() or "Без назви", raw_input=raw_input.strip())
     session.add(project)
     session.commit()
     session.refresh(project)
@@ -77,20 +85,27 @@ def brief_context(session: Session, project: Project, skip: bool = False) -> dic
 
 
 @router.get("/projects/{project_id}/brief", response_class=HTMLResponse)
-def brief_page(request: Request, project_id: int, skip: bool = False, session: Session = Depends(get_session)):
-    project = get_project_or_404(session, project_id)
+def brief_page(
+    request: Request, project_id: int, skip: bool = False,
+    session: Session = Depends(get_session), user: User = Depends(current_user),
+):
+    project = get_project_or_404(session, project_id, user)
     return templates.TemplateResponse(request, "brief.html", brief_context(session, project, skip))
 
 
 @router.get("/projects/{project_id}/brief/panel", response_class=HTMLResponse)
-def brief_panel(request: Request, project_id: int, session: Session = Depends(get_session)):
-    project = get_project_or_404(session, project_id)
+def brief_panel(
+    request: Request, project_id: int, session: Session = Depends(get_session), user: User = Depends(current_user)
+):
+    project = get_project_or_404(session, project_id, user)
     return templates.TemplateResponse(request, "partials/brief_panel.html", brief_context(session, project))
 
 
 @router.post("/projects/{project_id}/brief/answers")
-async def brief_answers(request: Request, project_id: int, session: Session = Depends(get_session)):
-    project = get_project_or_404(session, project_id)
+async def brief_answers(
+    request: Request, project_id: int, session: Session = Depends(get_session), user: User = Depends(current_user)
+):
+    project = get_project_or_404(session, project_id, user)
     form = await request.form()
     questions = form.getlist("question")
     answers = form.getlist("answer")
@@ -102,9 +117,12 @@ async def brief_answers(request: Request, project_id: int, session: Session = De
 
 
 @router.post("/projects/{project_id}/brief/regenerate")
-async def brief_regenerate(project_id: int, raw_input: str = Form(...), session: Session = Depends(get_session)):
+async def brief_regenerate(
+    project_id: int, raw_input: str = Form(...),
+    session: Session = Depends(get_session), user: User = Depends(current_user),
+):
     """Повторне витягнення брифу з (відредагованого) опису. Підтверджений бриф лишається до нового підтвердження."""
-    project = get_project_or_404(session, project_id)
+    project = get_project_or_404(session, project_id, user)
     project.raw_input = raw_input.strip()
     project.updated_at = utcnow()
     project.brief_json = None
@@ -115,9 +133,11 @@ async def brief_regenerate(project_id: int, raw_input: str = Form(...), session:
 
 
 @router.post("/projects/{project_id}/brief")
-async def save_brief(request: Request, project_id: int, session: Session = Depends(get_session)):
+async def save_brief(
+    request: Request, project_id: int, session: Session = Depends(get_session), user: User = Depends(current_user)
+):
     """Підтвердження або редагування брифу. Залежні кроки стають застарілими."""
-    project = get_project_or_404(session, project_id)
+    project = get_project_or_404(session, project_id, user)
     form = await request.form()
     data: dict = {}
     for key, value in form.items():
@@ -142,8 +162,10 @@ async def save_brief(request: Request, project_id: int, session: Session = Depen
 
 
 @router.get("/projects/{project_id}", response_class=HTMLResponse)
-def project_page(request: Request, project_id: int, session: Session = Depends(get_session)):
-    project = get_project_or_404(session, project_id)
+def project_page(
+    request: Request, project_id: int, session: Session = Depends(get_session), user: User = Depends(current_user)
+):
+    project = get_project_or_404(session, project_id, user)
     if not project.brief_json:
         return RedirectResponse(f"/projects/{project_id}/brief", status_code=303)
     ctx = {

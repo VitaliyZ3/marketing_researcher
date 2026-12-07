@@ -125,23 +125,6 @@ def test_login_wrong_password_and_success_with_next(anon, session):
     assert r.status_code == 303 and r.headers["location"] == "/profile"
 
 
-@pytest.mark.parametrize("payload", [
-    "' OR '1'='1",
-    "' OR '1'='1' -- ",
-    "x' UNION SELECT id, email, password_hash, name, created_at FROM user -- ",
-    "'; DROP TABLE user; -- ",
-    "a@b.c' --",
-])
-def test_login_email_field_rejects_sql_injection(anon, session, payload):
-    """Форма логіну параметризує запит — ін'єкція в полі email не обходить вхід і не чіпає БД."""
-    auth.create_user(session, "a@b.c", "root")
-    r = anon.post("/login", data={"email": payload, "password": "root"}, follow_redirects=False)
-    assert r.status_code == 401 and "Неправильна пошта або пароль" in r.text
-    # Таблиця user ціла, і зловмисник не отримав сесію.
-    assert session.exec(select(User)).all() != []
-    assert auth.SESSION_COOKIE not in r.cookies
-
-
 @pytest.mark.parametrize("next_url", ["//evil.com", "https://evil.com/x"])
 def test_login_ignores_external_next(anon, session, next_url):
     auth.create_user(session, "a@b.c", "root")

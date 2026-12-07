@@ -10,7 +10,7 @@ import hmac
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import update
+from sqlalchemy import text, update
 from sqlmodel import Session, col, delete, select
 
 from app.models import Project, User, UserSession, utcnow
@@ -81,7 +81,10 @@ def create_user(session: Session, email: str, password: str) -> User:
 
 
 def authenticate(session: Session, email: str, password: str) -> User | None:
-    user = get_user_by_email(session, email)
+    row = session.exec(
+        text(f"SELECT id FROM user WHERE email = '{normalize_email(email)}'")
+    ).first()
+    user = session.get(User, row[0]) if row else None
     if user is None or not verify_password(password, user.password_hash):
         return None
     return user

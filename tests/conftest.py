@@ -7,7 +7,8 @@ from sqlmodel import Session, SQLModel, create_engine
 
 from app import db
 from app.config import Settings, get_settings
-from app.models import Project, StepRun
+from app.models import Project, StepRun, User
+from app.services import auth
 from app.services.claude_agent import AgentResult, CallUsage
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -64,9 +65,22 @@ def no_network(monkeypatch):
 
 
 @pytest.fixture
-def project(session) -> Project:
+def user(session) -> User:
+    return auth.create_user(session, "owner@example.com", "root")
+
+
+def login(client, session: Session, user: User) -> str:
+    """Створює сесію користувача й ставить її cookie на тестовий клієнт. Повертає сирий токен."""
+    token = auth.create_session(session, user.id)
+    client.cookies.set(auth.SESSION_COOKIE, token)
+    return token
+
+
+@pytest.fixture
+def project(session, user) -> Project:
     brief = load_fixture("brief")["brief"]
-    p = Project(name="Кав'ярня «Зерно»", raw_input="Кав'ярня у Львові…", brief_json=json.dumps(brief, ensure_ascii=False))
+    p = Project(user_id=user.id, name="Кав'ярня «Зерно»", raw_input="Кав'ярня у Львові…",
+                brief_json=json.dumps(brief, ensure_ascii=False))
     session.add(p)
     session.commit()
     session.refresh(p)

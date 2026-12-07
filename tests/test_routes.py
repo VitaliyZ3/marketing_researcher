@@ -6,11 +6,12 @@ from sqlmodel import select
 
 from app.main import app
 from app.models import Project, StepRun
-from tests.conftest import add_run
+from tests.conftest import add_run, login
 
 
 @pytest.fixture
-def client(monkeypatch):
+def client(monkeypatch, session, user):
+    """Клієнт, залогований як `user` (власник фікстури `project`)."""
     started: list[tuple] = []
 
     def fake_start_step(session, project_id, step, extra_input=None):
@@ -25,6 +26,7 @@ def client(monkeypatch):
     monkeypatch.setattr("app.services.runner.start_step", fake_start_step)
     with TestClient(app) as c:
         c.started = started
+        login(c, session, user)
         yield c
 
 
@@ -33,18 +35,20 @@ def test_index_and_new_project_pages(client):
     assert "Опис бізнесу" in client.get("/projects/new").text
 
 
-def test_create_project_starts_brief(client, session):
+def test_create_project_starts_brief(client, session, user):
     r = client.post("/projects", data={"name": "Тест", "raw_input": "Кав'ярня"}, follow_redirects=False)
     assert r.status_code == 303
-    pid = session.exec(select(Project)).one().id
+    created = session.exec(select(Project)).one()
+    pid = created.id
+    assert created.user_id == user.id
     assert r.headers["location"] == f"/projects/{pid}/brief"
     assert client.started == [(pid, "brief", None)]
     page = client.get(f"/projects/{pid}/brief")
     assert f"/runs/" in page.text and "sse-connect" in page.text
 
 
-def test_brief_questions_then_confirm(client, session):
-    p = Project(name="Тест", raw_input="x")
+def test_brief_questions_then_confirm(client, session, user):
+    p = Project(user_id=user.id, name="Тест", raw_input="x")
     session.add(p)
     session.commit()
     add_run(session, p.id, "brief")  # фікстура з 2 питаннями
@@ -153,7 +157,7 @@ def test_project_page_has_overview_and_tech_details(client, session, project):
 
 
 def test_all_pages_render_for_empty_and_full_project(client, session, project):
-    empty = Project(name="Порожній", raw_input="x", brief_json=project.brief_json)
+    empty = Project(user_id=project.user_id, name="Порожній", raw_input="x", brief_json=project.brief_json)
     session.add(empty)
     session.commit()
     for step in ("trends", "audience", "strategy", "content_plan", "creatives"):

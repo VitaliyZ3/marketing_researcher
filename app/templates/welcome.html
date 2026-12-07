@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% import "partials/ui.html" as ui %}
+{% block title %}Як це працює · MarketingResearcher{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-3xl">
+  {{ ui.page_head("Вітаємо в MarketingResearcher", "За один вечір — від опису бізнесу до стратегії й контент-плану на два тижні. Ось як це працює.") }}
+
+  <ol class="onboarding space-y-4">
+    {% set items = [
+      ("Створіть проєкт", "Натисніть «Новий проєкт» і опишіть бізнес своїми словами: що продаєте, кому, де і чим відрізняєтесь."),
+      ("Перевірте бриф", "Claude складе структурований бриф і може поставити до 5 уточнювальних питань. Відповідайте або пропустіть, виправте поля й підтвердьте бриф."),
+      ("Запустіть кроки", "На сторінці проєкту натисніть «Запустити все» або запускайте кроки по одному. Кожен крок займає кілька хвилин, прогрес видно наживо."),
+      ("Відредагуйте креативи", "На сторінці «Креативи» змініть промпти зображень під себе, скопіюйте їх або згенеруйте зображення."),
+      ("Завантажте звіт", "Кнопка «Завантажити звіт (.md)» збирає всі результати проєкту в один файл."),
+    ] %}
+    {% for title, text in items %}
+    <li class="flex gap-4 {{ ui.card('p-5') }}">
+      <span class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-mr-accent text-sm font-semibold text-mr-accent-ink">{{ loop.index }}</span>
+      <div class="min-w-0">
+        <h2 class="font-semibold">{{ title }}</h2>
+        <p class="mt-1 text-sm text-mr-muted">{{ text }}</p>
+        {% if loop.index == 3 %}
+        <ul class="mt-3 space-y-1.5 text-sm">
+          {% for step_title, step in steps %}
+          <li class="flex items-start gap-2">{{ icon("check", "h-4 w-4 mt-0.5 text-mr-done") }}<span><span class="font-medium">{{ step_title }}</span> — {{ STEP_BLURBS[step] }}</span></li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ol>
+
+  <div class="mt-6">
+    {% call ui.notice("info", "Порада") %}
+      Якщо ви зміните бриф або перезапустите крок, наступні кроки отримають позначку «Варто оновити». Вони не перезапускаються самі — оновіть їх, коли буде зручно.
+    {% endcall %}
+  </div>
+
+  <div class="mt-8 flex flex-wrap items-center gap-3">
+    <a href="/projects/new" class="{{ ui.btn('primary') }}">{{ icon("plus") }}Створити перший проєкт</a>
+    <a href="/" class="{{ ui.btn('secondary') }}">До проєктів</a>
+  </div>
+</div>
+{% endblock %}

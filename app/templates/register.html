@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% import "partials/ui.html" as ui %}
+{% block title %}Реєстрація · MarketingResearcher{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-md pt-6">
+  <h1 class="mb-6 text-2xl font-semibold tracking-tight">Створення акаунта</h1>
+  <form method="post" action="/register" class="space-y-5 {{ ui.card('p-5 sm:p-6') }}">
+    {% for error in errors %}{{ ui.notice("failed", error) }}{% endfor %}
+    <div>
+      <label for="email" class="{{ ui.label() }}">Пошта</label>
+      <input id="email" name="email" required autocomplete="email" value="{{ email }}" class="{{ ui.input() }}">
+    </div>
+    <div>
+      <label for="password" class="{{ ui.label() }}">Пароль</label>
+      <input id="password" name="password" type="password" required autocomplete="new-password" class="{{ ui.input() }}">
+    </div>
+    <button type="submit" class="w-full {{ ui.btn('primary') }}">Створити акаунт</button>
+  </form>
+  <p class="mt-4 text-center text-sm text-mr-muted">Вже маєте акаунт? <a href="/login" class="text-mr-accent hover:underline">Увійти</a></p>
+</div>
+{% endblock %}

@@ -43,10 +43,17 @@
         <span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-mr-accent text-mr-accent-ink">{{ icon("logo", "h-4 w-4") }}</span>
         <span class="truncate">MarketingResearcher</span>
       </a>
+      {% set user = request.state.user %}
+      {% if user %}
       <div class="flex shrink-0 items-center gap-1 sm:gap-3">
         <a href="/" class="hidden sm:inline text-sm text-mr-muted hover:text-mr-ink">Проєкти</a>
+        <a href="/profile" class="user-link max-w-[10rem] truncate text-sm text-mr-muted hover:text-mr-ink">{{ user.name or user.email }}</a>
         <a href="/projects/new" class="{{ ui.btn('primary', 'sm') }}" aria-label="Новий проєкт">{{ icon("plus", "h-4 w-4") }}<span class="hidden min-[420px]:inline">Новий проєкт</span></a>
+        <form method="post" action="/logout">
+          <button type="submit" class="{{ ui.btn('ghost', 'sm') }}">Вийти</button>
+        </form>
       </div>
+      {% endif %}
     </nav>
   </header>
 

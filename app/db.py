@@ -1,8 +1,9 @@
 from collections.abc import Iterator
 from datetime import datetime, timezone
 
+from sqlalchemy import text, update
 from sqlalchemy.engine import Engine
-from sqlmodel import Session, SQLModel, create_engine, select
+from sqlmodel import Session, SQLModel, col, create_engine, select
 
 from app.config import get_settings
 
@@ -30,8 +31,36 @@ def init_db() -> None:
     from app import models  # noqa: F401  — реєстрація таблиць
 
     SQLModel.metadata.create_all(get_engine())
+    _ensure_project_owner_column()
+    _assign_orphan_projects()
     _fail_interrupted_runs()
     _fail_interrupted_images()
+
+
+def _ensure_project_owner_column() -> None:
+    """Разовий перехід для БД, створених до авторизації: додає `project.user_id`, якщо його немає.
+
+    Єдиний `ALTER TABLE` у проєкті — точковий виняток з правила «без міграцій». `create_all` не додає
+    колонки в наявні таблиці; інші зміни моделей і надалі вимагають видалити `data/app.db`.
+    На новій БД нічого не робить, повторний виклик безпечний.
+    """
+    with get_engine().begin() as conn:
+        columns = {row[1] for row in conn.execute(text("PRAGMA table_info(project)"))}
+        if "user_id" not in columns:
+            conn.execute(text('ALTER TABLE project ADD COLUMN user_id INTEGER REFERENCES "user"(id)'))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_project_user_id ON project (user_id)"))
+
+
+def _assign_orphan_projects() -> None:
+    """Проєкти без власника (з БД до авторизації) отримує користувач з найменшим id, якщо такий є."""
+    from app.models import Project, User
+
+    with Session(get_engine()) as session:
+        first_id = session.exec(select(User.id).order_by(User.id).limit(1)).first()
+        if first_id is None:
+            return
+        session.exec(update(Project).where(col(Project.user_id).is_(None)).values(user_id=first_id))
+        session.commit()
 
 
 def _fail_interrupted_runs() -> None:

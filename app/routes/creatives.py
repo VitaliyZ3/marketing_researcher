@@ -4,12 +4,12 @@ from sqlmodel import Session, select
 
 from app.config import get_settings
 from app.db import get_session
-from app.models import Creative
+from app.models import Creative, User
 from app.pipeline.base import latest_output, latest_usable_run
-from app.routes import get_project_or_404, templates
+from app.routes import current_user, get_project_or_404, templates
 from app.services import runner
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(current_user)])
 
 NO_OPENAI_KEY = "Щоб генерувати зображення, додайте OPENAI_API_KEY у файл .env і перезапустіть застосунок."
 
@@ -34,10 +34,11 @@ def images_to_generate(items: list[dict]) -> list[Creative]:
     ]
 
 
-def _get_creative_or_404(session: Session, creative_id: int) -> Creative:
+def _get_creative_or_404(session: Session, creative_id: int, user: User) -> Creative:
     creative = session.get(Creative, creative_id)
     if creative is None:
         raise HTTPException(status_code=404, detail="Креатив не знайдено")
+    get_project_or_404(session, creative.project_id, user)  # чужий креатив — 404
     return creative
 
 
@@ -51,8 +52,10 @@ def _image_panel(request: Request, creative: Creative) -> HTMLResponse:
 
 
 @router.get("/projects/{project_id}/creatives", response_class=HTMLResponse)
-def creatives_page(request: Request, project_id: int, session: Session = Depends(get_session)):
-    project = get_project_or_404(session, project_id)
+def creatives_page(
+    request: Request, project_id: int, session: Session = Depends(get_session), user: User = Depends(current_user)
+):
+    project = get_project_or_404(session, project_id, user)
     items, run = creatives_with_context(session, project_id)
     return templates.TemplateResponse(
         request, "creatives.html",
@@ -67,8 +70,9 @@ def update_creative(
     prompt: str = Form(...),
     format: str = Form(...),
     session: Session = Depends(get_session),
+    user: User = Depends(current_user),
 ):
-    creative = _get_creative_or_404(session, creative_id)
+    creative = _get_creative_or_404(session, creative_id, user)
     if format not in ("1:1", "9:16"):
         raise HTTPException(status_code=422, detail="Формат має бути 1:1 або 9:16")
     creative.prompt = prompt.strip()
@@ -84,8 +88,10 @@ def update_creative(
 
 
 @router.post("/creatives/{creative_id}/image", response_class=HTMLResponse)
-async def generate_creative_image(request: Request, creative_id: int, session: Session = Depends(get_session)):
-    creative = _get_creative_or_404(session, creative_id)
+async def generate_creative_image(
+    request: Request, creative_id: int, session: Session = Depends(get_session), user: User = Depends(current_user)
+):
+    creative = _get_creative_or_404(session, creative_id, user)
     _require_openai_key()
     runner.start_images(session, [creative_id])
     session.refresh(creative)
@@ -93,8 +99,10 @@ async def generate_creative_image(request: Request, creative_id: int, session: S
 
 
 @router.post("/projects/{project_id}/creatives/images", response_class=HTMLResponse)
-async def generate_all_images(request: Request, project_id: int, session: Session = Depends(get_session)):
-    project = get_project_or_404(session, project_id)
+async def generate_all_images(
+    request: Request, project_id: int, session: Session = Depends(get_session), user: User = Depends(current_user)
+):
+    project = get_project_or_404(session, project_id, user)
     _require_openai_key()
     items, _ = creatives_with_context(session, project_id)
     batch = images_to_generate(items)[: get_settings().max_images_per_run]
@@ -108,13 +116,18 @@ async def generate_all_images(request: Request, project_id: int, session: Sessio
 
 
 @router.get("/creatives/{creative_id}/image-panel", response_class=HTMLResponse)
-def creative_image_panel(request: Request, creative_id: int, session: Session = Depends(get_session)):
-    return _image_panel(request, _get_creative_or_404(session, creative_id))
+def creative_image_panel(
+    request: Request, creative_id: int, session: Session = Depends(get_session), user: User = Depends(current_user)
+):
+    return _image_panel(request, _get_creative_or_404(session, creative_id, user))
 
 
 @router.get("/creatives/{creative_id}/image.png")
-def creative_image_file(creative_id: int, download: bool = False, session: Session = Depends(get_session)):
-    creative = _get_creative_or_404(session, creative_id)
+def creative_image_file(
+    creative_id: int, download: bool = False,
+    session: Session = Depends(get_session), user: User = Depends(current_user),
+):
+    creative = _get_creative_or_404(session, creative_id, user)
     path = get_settings().data_dir / creative.image_path if creative.image_path else None
     if path is None or not path.is_file():
         raise HTTPException(status_code=404, detail="Зображення ще не згенеровано")

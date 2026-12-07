@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "partials/icons.html" import icon %}
+{% import "partials/ui.html" as ui %}
+{% block title %}Профіль · MarketingResearcher{% endblock %}
+{% block content %}
+{{ ui.page_head("Профіль", user.email) }}
+<div class="grid gap-6 lg:grid-cols-3">
+  <section class="space-y-5 h-fit {{ ui.card('p-5 sm:p-6') }}">
+    {% if saved %}{{ ui.notice("done", "Збережено") }}{% endif %}
+    <div>
+      <p class="{{ ui.label() }}">Пошта</p>
+      <p class="text-sm break-words">{{ user.email }}</p>
+    </div>
+    <form method="post" action="/profile" class="space-y-3">
+      <div>
+        <label for="name" class="{{ ui.label() }}">Ім'я</label>
+        <input id="name" name="name" value="{{ user.name }}" autocomplete="name" class="{{ ui.input() }}">
+      </div>
+      <button type="submit" class="{{ ui.btn('primary') }}">Зберегти</button>
+    </form>
+    <a href="/welcome" class="inline-flex items-center gap-1.5 text-sm text-mr-accent hover:underline">{{ icon("info", "h-4 w-4") }}Як користуватися платформою</a>
+    <form method="post" action="/logout" class="border-t border-mr-line pt-5">
+      <button type="submit" class="{{ ui.btn('secondary') }}">Вийти</button>
+    </form>
+  </section>
+
+  <section class="lg:col-span-2">
+    <h2 class="mb-4 text-lg font-semibold">Мої проєкти</h2>
+    {% if items %}
+    <ul class="divide-y divide-mr-line {{ ui.card() }}">
+      {% for it in items %}
+      {% set p = it.project %}
+      <li class="profile-project flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+        <div class="min-w-0">
+          <a href="/projects/{{ p.id }}{% if not it.brief %}/brief{% endif %}" class="font-medium break-words hover:text-mr-accent">{{ p.name }}</a>
+          <p class="mt-0.5 text-xs text-mr-muted">Створено {{ p.created_at|dt }}</p>
+        </div>
+        <span class="text-sm text-mr-ink/80">{{ it.done }} з {{ it.total }} кроків</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+      {% call ui.empty_state("Проєктів ще немає", "Створіть перший проєкт — і він з'явиться тут.") %}
+        <a href="/projects/new" class="{{ ui.btn('primary') }}">{{ icon("plus") }}Створити проєкт</a>
+      {% endcall %}
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

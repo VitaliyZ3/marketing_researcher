@@ -9,12 +9,12 @@ from sqlmodel import Session
 
 from app.config import get_settings
 from app.db import get_session
-from app.models import Project
+from app.models import Project, User
 from app.pipeline.base import latest_output, latest_usable_run
-from app.routes import get_project_or_404
+from app.routes import current_user, get_project_or_404
 from app.routes.creatives import creatives_with_context
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(current_user)])
 
 RELEVANCE = {"high": "висока", "med": "середня", "low": "низька"}
 TREND_STATUS = {"confirmed": "підтверджено", "hypothesis": "гіпотеза"}
@@ -174,8 +174,8 @@ def _slug(name: str) -> str:
 
 
 @router.get("/projects/{project_id}/export.md")
-def export_markdown(project_id: int, session: Session = Depends(get_session)):
-    project = get_project_or_404(session, project_id)
+def export_markdown(project_id: int, session: Session = Depends(get_session), user: User = Depends(current_user)):
+    project = get_project_or_404(session, project_id, user)
     content = build_markdown(session, project)
     filename = f"{project.id}-{_slug(project.name)}.md"
     exports = get_settings().exports_dir
